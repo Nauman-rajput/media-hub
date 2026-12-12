@@ -13,29 +13,22 @@ else
   exit 1
 fi
 
-export PORT="${PORT:-8080}"
-export LIBRARY_FOLDER="${LIBRARY_FOLDER:-${MEDIA_ROOT}/Videos}"
-export DOWNLOAD_FOLDER="${DOWNLOAD_FOLDER:-${MEDIA_ROOT}/Videos}"
-export THUMBNAIL_FOLDER="${THUMBNAIL_FOLDER:-${MEDIA_ROOT}/media-hub/thumbnails}"
-export TOOLS_FOLDER="${TOOLS_FOLDER:-${MEDIA_ROOT}/ffmpeg}"
-
-URL="http://localhost:${PORT}"
-
 if ! command -v node >/dev/null 2>&1; then
   echo "Error: Node.js (v22+) is not installed or not in PATH." >&2
-  echo "Install Node.js from https://nodejs.org or your package manager and try again." >&2
+  echo "Run ./setup_media_hub.sh to install requirements and configure paths." >&2
   exit 1
 fi
 
-for tool in ffmpeg ffprobe yt-dlp; do
-  if ! command -v "$tool" >/dev/null 2>&1 && [[ ! -x "${TOOLS_FOLDER}/${tool}" ]]; then
-    echo "Warning: '${tool}' not found in PATH or ${TOOLS_FOLDER}. Install it via your Linux package manager for full streaming/downloading." >&2
-  fi
-done
+# First-run auto-configuration if config.json does not exist yet
+if [[ ! -f "./config.json" ]]; then
+  echo "First run detected - analyzing paths and requirements..."
+  node "./scripts/setup.js" --auto
+fi
+
+PORT_VAL="${PORT:-$(node -p 'try{JSON.parse(require("fs").readFileSync("./config.json","utf8")).port||8080}catch{8080}' 2>/dev/null || echo 8080)}"
+URL="http://localhost:${PORT_VAL}"
 
 echo "Starting Media Hub on ${URL} ..."
-echo "Videos folder: ${LIBRARY_FOLDER}"
-echo "Thumbnails:    ${THUMBNAIL_FOLDER}"
 
 # Open browser automatically when running on a desktop Linux/macOS session
 if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-open >/dev/null 2>&1; then

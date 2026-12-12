@@ -79,13 +79,26 @@ Media Hub is built around a strict security boundary (see [SECURITY.md](SECURITY
 - **Node.js 22+**
 - **`ffmpeg`**, **`ffprobe`**, and **`yt-dlp`** (available on `PATH` or inside `toolsFolder`)
 
-### 1. Clone & Configure
+### 1. Clone & First-Time Auto Setup
 ```bash
 git clone https://github.com/Nauman-rajput/media-hub.git
 cd media-hub
-cp config.example.json config.json
 ```
-Edit `config.json` to set your `libraryFolder`, `downloadFolder`, and `toolsFolder` (or configure them directly from **Settings → Storage** on `http://localhost:8080`).
+
+Run the first-time setup script once — it automatically checks **Node.js 22+**, **`ffmpeg`**, **`ffprobe`**, and **`yt-dlp`** (offering one-click install via `winget` on Windows or `pacman`/`apt`/`dnf`/`zypper`/`brew` on Linux), scans your local & mounted drives to locate where your video files and tools live, creates missing cache folders, and writes `config.json`:
+
+**Windows:**
+```bat
+SETUP_MEDIA_HUB.bat
+```
+
+**Linux / macOS:**
+```bash
+chmod +x setup_media_hub.sh start_media_hub.sh
+./setup_media_hub.sh
+```
+
+*(Non-interactive flags supported on both OSes: `--auto` to accept detected paths automatically, `--check` for a read-only environment scan, or `npm run setup:check`.)*
 
 ### 2. Run
 
@@ -97,7 +110,6 @@ START_MEDIA_HUB.bat
 
 **Linux / macOS:**
 ```bash
-chmod +x start_media_hub.sh
 ./start_media_hub.sh
 ```
 *(Custom port: `PORT=9090 ./start_media_hub.sh`)*

@@ -82,3 +82,30 @@ test('Auth PIN unlock, timingSafeEqual, and 5-failure lockout', () => {
   assert.equal(ok.ok, true);
   assert.match(ok.cookie, /hub_session=.*HttpOnly; SameSite=Strict/);
 });
+
+test('Setup analyzer detects sibling video folders, video counts, and tool locations', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { detectVideoFolders, countVideosInDir } = require('../scripts/setup');
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'media-hub-setup-'));
+  try {
+    const fakeRepo = path.join(tmpRoot, 'media-hub');
+    const siblingVideos = path.join(tmpRoot, 'Videos');
+    fs.mkdirSync(fakeRepo, { recursive: true });
+    fs.mkdirSync(siblingVideos, { recursive: true });
+    fs.writeFileSync(path.join(siblingVideos, 'clip1.mp4'), 'fake');
+    fs.writeFileSync(path.join(siblingVideos, 'clip2.mkv'), 'fake');
+    fs.writeFileSync(path.join(siblingVideos, 'notes.txt'), 'ignore');
+
+    assert.equal(countVideosInDir(siblingVideos), 2);
+    const detected = detectVideoFolders(fakeRepo, {}, []);
+    const hit = detected.candidates.find(c => c.path === siblingVideos);
+    assert.ok(hit, 'Expected sibling Videos directory to be discovered');
+    assert.equal(hit.videoCount, 2);
+    assert.equal(detected.recommendedThumbnailFolder, path.join(fakeRepo, 'thumbnails'));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

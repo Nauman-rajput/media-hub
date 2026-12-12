@@ -5,6 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "setup": "node scripts/setup.js",
+    "setup:check": "node scripts/setup.js --check",
     "test": "node --test tests/*.test.js",
     "check": "node -e \"const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>['.git','node_modules','thumbnails'].includes(e.name)?[]:e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.js')?[path.join(d,e.name)]:[]);for(const f of walk('.'))execFileSync(process.execPath,['--check',f],{stdio:'inherit'});console.log('Syntax OK');\""
   },
