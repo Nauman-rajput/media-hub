@@ -4,6 +4,7 @@
   "libraryFolder": "D:\\Videos",
   "downloadFolder": "D:\\Downloads\\MediaHub",
   "musicFolder": "D:\\Audios",
+  "audioDownloadFolder": "D:\\Downloads\\MediaHub\\Audios",
   "thumbnailFolder": "./thumbnails",
   "toolsFolder": "./tools",
   "includeSubfolders": true,

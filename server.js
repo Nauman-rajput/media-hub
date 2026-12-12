@@ -204,7 +204,12 @@ function createApp(options = {}) {
           abrSegmentDuration: abr.SEG_DURATION,
           uptimeSec: Math.floor((Date.now() - bootAt) / 1000),
           folders: access.local
-            ? { libraryFolder: config.libraryFolder, downloadFolder: config.downloadFolder, musicFolder: config.musicFolder }
+            ? {
+              libraryFolder: config.libraryFolder,
+              downloadFolder: config.downloadFolder,
+              musicFolder: config.musicFolder,
+              audioDownloadFolder: config.audioDownloadFolder,
+            }
             : undefined,
           ...(access.local && config.lanAccess && config.lanPin ? { lanPin: config.lanPin } : {}),
           defaults: {
@@ -248,6 +253,12 @@ function createApp(options = {}) {
             return json(res, 400, { error: 'musicFolder must be an absolute, readable non-symlink directory.' });
           }
           config.musicFolder = body.musicFolder.trim();
+        }
+        if (typeof body.audioDownloadFolder === 'string') {
+          if (!isValidFolder(body.audioDownloadFolder.trim())) {
+            return json(res, 400, { error: 'audioDownloadFolder must be an absolute, readable non-symlink directory.' });
+          }
+          config.audioDownloadFolder = body.audioDownloadFolder.trim();
         }
         if (body.maxConcurrentDownloads !== undefined) {
           config.maxConcurrentDownloads = Math.max(1, Math.min(4, Number(body.maxConcurrentDownloads) || 2));

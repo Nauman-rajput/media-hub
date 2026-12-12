@@ -641,8 +641,11 @@ function createDownloadManager(options = {}) {
 
   function getDownloadRoot(mode = 'video') {
     const cfg = getConfig();
-    if (mode === 'audio' && cfg.musicFolder && typeof cfg.musicFolder === 'string') {
-      return path.resolve(baseDirectory, cfg.musicFolder);
+    if (mode === 'audio') {
+      const audioDir = cfg.audioDownloadFolder || cfg.musicFolder;
+      if (audioDir && typeof audioDir === 'string') {
+        return path.resolve(baseDirectory, audioDir);
+      }
     }
     return path.resolve(baseDirectory, cfg.downloadFolder || './Videos');
   }

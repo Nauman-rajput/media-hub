@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=25">
+<link rel="stylesheet" href="./css/app.css?v=26">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -414,9 +414,10 @@
       <label class="setting"><span>Audio visualizer<small>Live beat, voice &amp; spectrum canvas in Music</small></span><input class="switch" type="checkbox" id="optViz" checked></label>
     </div>
     <div class="card sec" id="sec-storage"><h3>Storage</h3>
-      <div class="setting setting-stack"><span>Library folder<small>Your original videos stay here</small></span><input class="text-input" id="libFolder" value="D:/Videos" spellcheck="false"></div>
-      <div class="setting setting-stack"><span>Download folder<small>Shown in Library as “Downloaded”</small></span><input class="text-input" id="dlFolder" value="D:/Downloads/MediaHub" spellcheck="false"></div>
-      <div class="setting setting-stack"><span>Audio downloads &amp; Music folder<small>Audio-only downloads save here and appear automatically in Music</small></span><input class="text-input" id="musicFolder" value="D:/Audios" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Video library folder<small>Your original videos stay here</small></span><input class="text-input" id="libFolder" value="D:/Videos" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Video download folder<small>Downloaded videos save here (shown in Library as “Downloaded”)</small></span><input class="text-input" id="dlFolder" value="D:/Downloads/MediaHub" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Music library folder<small>Your original local audio files stay here</small></span><input class="text-input" id="musicFolder" value="D:/Audios" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Audio download folder<small>Audio-only downloads save here (shown in Music as “Downloaded”)</small></span><input class="text-input" id="audioDlFolder" value="D:/Audios" spellcheck="false"></div>
       <div class="setting setting-stack"><span class="muted">Paths are checked on the server (absolute, readable, not a symlink).</span><button class="button primary small" id="saveStorage">Save folders</button></div>
     </div>
     <div class="card sec" id="sec-network"><h3>Network &amp; LAN</h3>
@@ -468,6 +469,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=25"></script>
+<script src="./js/app.js?v=26"></script>
 </body>
 </html>

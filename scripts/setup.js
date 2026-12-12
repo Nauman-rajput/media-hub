@@ -494,6 +494,7 @@ async function runCli(argv = process.argv.slice(2)) {
     libraryFolder,
     downloadFolder,
     musicFolder,
+    audioDownloadFolder: musicFolder,
     thumbnailFolder,
     toolsFolder,
   };

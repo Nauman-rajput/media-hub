@@ -362,7 +362,8 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | `PUBLIC_TOKEN` | `""` | Required `Authorization: Bearer` / `X-Public-Token` when `MODE=public` |
 | `LIBRARY_FOLDER` | `config.json` | Local video library directory |
 | `DOWNLOAD_FOLDER` | `config.json` | Downloader output directory |
-| `MUSIC_FOLDER` | `config.json` | Local music directory (MP3, FLAC, M4A, AAC, Opus, OGG, WAV) |
+| `MUSIC_FOLDER` | `config.json` | Local music library directory (MP3, FLAC, M4A, AAC, Opus, OGG, WAV) |
+| `AUDIO_DOWNLOAD_FOLDER` | `config.json` | Audio-only downloader output directory |
 | `THUMBNAIL_FOLDER` | `./thumbnails` | Cached video thumbnails directory |
 | `TOOLS_FOLDER` | `./tools` | Optional portable directory containing `ffmpeg`, `ffprobe`, `yt-dlp` |
 

@@ -1792,6 +1792,8 @@ $('#saveStorage').addEventListener('click', async () => {
     };
     const mf = $('#musicFolder')?.value.trim();
     if (mf) payload.musicFolder = mf;
+    const adf = $('#audioDlFolder')?.value.trim();
+    if (adf) payload.audioDownloadFolder = adf;
     await API.saveSettings(payload);
     toast('Folders saved');
     await Promise.all([loadLibrary(), loadMusicLibrary(true)]);
@@ -2949,6 +2951,7 @@ async function bootData() {
       $('#libFolder').value = statusCache.folders.libraryFolder || '';
       $('#dlFolder').value = statusCache.folders.downloadFolder || '';
       if ($('#musicFolder')) $('#musicFolder').value = statusCache.folders.musicFolder || '';
+      if ($('#audioDlFolder')) $('#audioDlFolder').value = statusCache.folders.audioDownloadFolder || statusCache.folders.musicFolder || '';
     }
     if (statusCache.defaults) {
       $('#setQuality').value = statusCache.defaults.defaultQuality || 'best';

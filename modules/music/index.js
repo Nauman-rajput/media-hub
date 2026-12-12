@@ -18,8 +18,10 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
   function allowedRoots() {
     const cfg = getConfig();
     const roots = [];
-    if (cfg.musicFolder) roots.push(cfg.musicFolder);
-    if (cfg.downloadFolder && cfg.downloadFolder !== cfg.musicFolder) roots.push(cfg.downloadFolder);
+    const add = f => { if (f && !roots.includes(f)) roots.push(f); };
+    add(cfg.musicFolder);
+    add(cfg.audioDownloadFolder);
+    add(cfg.downloadFolder);
     return roots;
   }
 
@@ -43,7 +45,10 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
     };
 
     addFrom(cfg.musicFolder, 'local');
-    if (cfg.downloadFolder && cfg.downloadFolder !== cfg.musicFolder) {
+    if (cfg.audioDownloadFolder && cfg.audioDownloadFolder !== cfg.musicFolder) {
+      addFrom(cfg.audioDownloadFolder, 'downloaded');
+    }
+    if (cfg.downloadFolder && cfg.downloadFolder !== cfg.musicFolder && cfg.downloadFolder !== cfg.audioDownloadFolder) {
       addFrom(cfg.downloadFolder, 'downloaded');
     }
 
