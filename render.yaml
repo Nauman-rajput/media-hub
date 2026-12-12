@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: media-hub
+    runtime: docker
+    plan: free
+    envVars:
+      - key: MODE
+        value: public
+      - key: PORT
+        value: "8080"
+      - key: PUBLIC_TOKEN
+        generateValue: true

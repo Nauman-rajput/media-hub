@@ -1,0 +1,128 @@
+'use strict';
+
+const { parseHost, isLoopback, isPrivatePeer, normalizeIP } = require('./net');
+const { timingSafeCompare } = require('./auth');
+
+const CSP = [
+  "default-src 'self'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+  "worker-src 'self'",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+function applySecurityHeaders(res) {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+}
+
+/**
+ * Enforces CSRF protection on every state-changing request (POST/PUT/PATCH/DELETE).
+ */
+function checkCsrf(req) {
+  const method = (req.method || 'GET').toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return { ok: true };
+
+  const secFetch = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (secFetch === 'cross-site') {
+    return { ok: false, status: 403, error: 'Cross-site requests are blocked.' };
+  }
+
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      const oHost = new URL(origin).host.toLowerCase();
+      const reqHost = String(req.headers.host || '').toLowerCase();
+      if (oHost !== reqHost) {
+        return { ok: false, status: 403, error: 'Origin mismatch.' };
+      }
+    } catch {
+      return { ok: false, status: 403, error: 'Invalid Origin header.' };
+    }
+  }
+
+  const ct = String(req.headers['content-type'] || '').toLowerCase();
+  if (!ct.includes('application/json')) {
+    return { ok: false, status: 415, error: 'Content-Type must be application/json.' };
+  }
+
+  return { ok: true };
+}
+
+function createRateLimiter({ windowMs = 60_000, max = 30 } = {}) {
+  const hits = new Map(); // key -> number[]
+  return function check(key) {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const arr = (hits.get(key) || []).filter(ts => ts > cutoff);
+    if (arr.length >= max) {
+      hits.set(key, arr);
+      return false;
+    }
+    arr.push(now);
+    hits.set(key, arr);
+    return true;
+  };
+}
+
+/**
+ * Checks peer IP, LAN/Public mode, and authentication.
+ */
+function checkAccess(req, pathname, { getConfig, auth }) {
+  const cfg = getConfig();
+  const peerIp = normalizeIP(req.socket?.remoteAddress || '127.0.0.1');
+  const local = isLoopback(peerIp);
+
+  // Public mode restrictions
+  if (cfg.mode === 'public') {
+    if (
+      pathname.startsWith('/api/dl/') ||
+      pathname.startsWith('/api/lib/') ||
+      pathname === '/api/settings' ||
+      pathname === '/api/audit'
+    ) {
+      return { ok: false, status: 403, error: 'Disabled in public mode.' };
+    }
+    if (pathname.startsWith('/api/bridge/')) {
+      if (cfg.publicToken) {
+        const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+        const hdr = String(req.headers['x-public-token'] || '').trim();
+        const provided = bearer || hdr;
+        if (!timingSafeCompare(provided, cfg.publicToken)) {
+          return { ok: false, status: 401, error: 'Valid public token required.' };
+        }
+      }
+    }
+    return { ok: true, local, peerIp };
+  }
+
+  // Local mode
+  if (local) return { ok: true, local: true, peerIp };
+
+  if (!cfg.lanAccess) {
+    return { ok: false, status: 403, error: 'LAN access is disabled.' };
+  }
+
+  if (!isPrivatePeer(peerIp)) {
+    return { ok: false, status: 403, error: 'Only private LAN peers are allowed.' };
+  }
+
+  // Allow /auth and static shell so LAN user can unlock
+  if (pathname === '/auth' || pathname === '/' || !pathname.startsWith('/api/')) {
+    return { ok: true, local: false, peerIp };
+  }
+
+  if (!auth.hasValidSession(req)) {
+    return { ok: false, status: 401, error: 'PIN unlock required.' };
+  }
+
+  return { ok: true, local: false, peerIp };
+}
+
+module.exports = { CSP, applySecurityHeaders, checkCsrf, createRateLimiter, checkAccess };

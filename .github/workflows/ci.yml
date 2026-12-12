@@ -1,0 +1,20 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Reject large committed binaries (> 5 MB)
+        run: |
+          large=$(find . -not -path './.git/*' -type f -size +5M)
+          if [ -n "$large" ]; then
+            echo "Files over 5MB found:"
+            echo "$large"
+            exit 1
+          fi
+      - name: Run tests
+        run: npm test

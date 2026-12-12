@@ -1,0 +1,14 @@
+{
+  "name": "media-hub",
+  "version": "1.0.0",
+  "description": "Unified self-hosted Media Hub merging Media-Bridge, media-downloader, and frame-player with zero npm dependencies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "MIT"
+}

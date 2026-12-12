@@ -1,0 +1,16 @@
+{
+  "mode": "local",
+  "port": 8080,
+  "libraryFolder": "D:\\Videos",
+  "downloadFolder": "D:\\Downloads\\MediaHub",
+  "thumbnailFolder": "./thumbnails",
+  "toolsFolder": "./tools",
+  "includeSubfolders": true,
+  "lanAccess": false,
+  "lanPin": "",
+  "maxConcurrentDownloads": 2,
+  "maxStreams": 4,
+  "maxTotalJobs": 6,
+  "defaultContainer": "mkv",
+  "defaultQuality": "best"
+}

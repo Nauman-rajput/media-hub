@@ -1,0 +1,15 @@
+# Runtime config, secrets & personal data
+config.json
+audit.log
+download-history.json
+library-history.json
+library-favorites.json
+thumbnails/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+node_modules/
