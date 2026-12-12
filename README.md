@@ -14,6 +14,12 @@
 
 *One unified web app. Zero npm dependencies. Built for local playback, seamless ABR streaming, fast downloads, and secure Wi-Fi LAN sharing.*
 
+<br>
+
+<img src="docs/screenshots/media-hub-tour.gif" alt="Media Hub Live UI Tour — Overview, ABR Player, Library, Downloader, Settings & Light Mode" width="860">
+
+**[Watch / Download HD Sample Showcase Video (`docs/media/media-hub-showcase.mp4`, 720 KB)](docs/media/media-hub-showcase.mp4)**
+
 </div>
 
 ---
@@ -21,6 +27,7 @@
 ## Table of Contents
 
 - [Introduction](#introduction)
+- [Visual Showcase & Sample Video](#visual-showcase--sample-video)
 - [Features](#features)
 - [Standalone Projects (Install Separately)](#standalone-projects-install-separately)
 - [Windows (`.bat`) & Linux (`.sh`) Scripts Guide](#windows-bat--linux-sh-scripts-guide)
@@ -48,6 +55,35 @@ Instead of juggling separate command-line downloaders, heavy desktop media serve
 - **Resource-Conscious Design:** Switching away from the Player pauses active playback to keep CPU/GPU usage low, while active background downloads continue uninterrupted until finished.
 - **Cross-Platform & Dual-Boot Ready:** Includes first-time auto-setup and launcher scripts for both **Windows (`.bat`)** and **Linux/macOS (`.sh`)**, plus automatic path adaptation for shared dual-boot drives.
 - **Defense-in-Depth Security:** Built from the ground up with SSRF protection, strict Content Security Policy (CSP), CSRF validation, symlink-safe file serving, Slowloris timeouts, and localhost-only admin isolation.
+
+---
+
+## Visual Showcase & Sample Video
+
+### Adaptive Bitrate Player (MSE · 2s Aligned fMP4 Segments)
+Seamless quality switching (`Auto`, `Original`, `1080p`–`240p`) without restarting playback, visible buffered seek range, playback speed, subtitles, PiP, and screenshots:
+
+![Media Hub Adaptive Bitrate Video Player](docs/screenshots/player-abr.png)
+
+### Interface Gallery (Dark & Light Cinema Themes)
+
+| Overview Dashboard (Dark) | Overview Dashboard (Light) |
+| :---: | :---: |
+| ![Overview Dashboard Dark Theme](docs/screenshots/overview-dark.png) | ![Overview Dashboard Light Theme](docs/screenshots/overview-light.png) |
+
+| Local Video Library (Frame) | Video & Audio Downloader (`yt-dlp`) |
+| :---: | :---: |
+| ![Frame Local Video Library](docs/screenshots/library-grid.png) | ![Downloader Live Queue](docs/screenshots/downloader-queue.png) |
+
+### Settings, Appearance & Controls
+![Media Hub Settings & Appearance](docs/screenshots/settings.png)
+
+### Sample Demo Video
+Need a quick sample file to preview Media Hub or test playback right after cloning?
+- **HD Showcase Sample (`1280×800`, H.264 + AAC, ~720 KB):** [`docs/media/media-hub-showcase.mp4`](docs/media/media-hub-showcase.mp4)
+- **Inline Animated Tour GIF:** [`docs/screenshots/media-hub-tour.gif`](docs/screenshots/media-hub-tour.gif)
+
+You can open `docs/media/media-hub-showcase.mp4` directly via **Player → File** (or copy it into your `Videos` folder) to verify local playback, seeking, buffered ABR segments, and thumbnail generation immediately.
 
 ---
 
@@ -241,6 +277,27 @@ flowchart LR
     Downloader --> Storage
 ```
 
+### How Segmented MSE ABR & Disposable LAN PIN Work
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Phone as Phone / LAN Browser
+    participant Server as Media Hub Server
+    participant ABR as core/abr.js + FFmpeg
+    participant Host as Host PC (localhost)
+
+    Phone->>Server: GET /auth (Header: X-HUB-PIN)
+    Server->>Server: timingSafeEqual() check
+    Server-->>Phone: 200 OK + Set-Cookie (HttpOnly; SameSite=Strict)
+    Server->>Server: Immediately rotate to new random PIN
+    Server-->>Host: SSE pinRotated + lanDevices update
+    Phone->>Server: GET /api/bridge/abr/:id/segment?seq=N&q=720p
+    Server->>ABR: Encode aligned 2s fMP4 chunk
+    ABR-->>Server: fMP4 Init + Media Segment
+    Server-->>Phone: Append into MSE SourceBuffer (zero restart)
+```
+
 ### Repository Layout
 
 ```text
@@ -253,6 +310,9 @@ media-hub/
 ├── setup_media_hub.sh        # Linux/macOS first-time setup & package installer (LF, executable)
 ├── start_media_hub.sh        # Linux/macOS daily launcher (LF, executable)
 ├── Dockerfile                # Hardened production container with /healthz check
+├── docs/
+│   ├── screenshots/          # UI screenshots (Dark/Light) & inline animated tour GIF
+│   └── media/                # Sample HD showcase video (media-hub-showcase.mp4)
 ├── core/
 │   ├── abr.js                # Shared 2-second aligned fMP4 MSE ABR segment engine
 │   ├── audit.js              # Rotating, redacted security audit logger
