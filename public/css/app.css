@@ -659,6 +659,8 @@ body.splash-active{overflow:hidden}
 .music-deck .icon-button{width:36px;height:36px}
 .music-deck .play-button{background:var(--gold);color:var(--gold-ink);border-radius:50%;width:40px;height:40px}
 .music-deck .icon-button.on{color:var(--gold);background:var(--gold-wash)}
+#mRepeat{position:relative}
+#mRepeat[data-repeat=one]::after{content:"1";position:absolute;top:2px;right:2px;min-width:14px;height:14px;padding:0 3px;border-radius:99px;background:var(--gold);color:var(--gold-ink);font:700 9.5px/14px var(--mono);text-align:center;pointer-events:none}
 .music-deck .volume-group{gap:6px}
 .music-deck .volume-group .range{width:92px}
 .music-deck select{height:34px;font-size:12.5px;padding:0 10px;border-radius:var(--r1);cursor:pointer}

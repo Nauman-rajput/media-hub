@@ -2075,7 +2075,7 @@ musicAudio.preload = 'auto';
 musicAudio.crossOrigin = 'anonymous';
 
 let mActx = null, mAnalyser = null, mMaster = null, mOut = null, mSynth = null, mSynthT0 = 0, mNoiseBuf = null;
-let mVol = 0.8, mMuted = false, mSeeking = false, mLastHistSave = 0;
+let mVol = 0.8, mMuted = false, mSeeking = false, mLastHistSave = 0, mOffsetSec = 0;
 let mVizMode = 'bars', mVizOn = store.get('viz', true);
 let mVW = 0, mVH = 0, mPulse = 0, mBassAvg = 0, mLastBeat = 0, mRot = 0;
 const mReducedMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
@@ -2200,12 +2200,30 @@ function stopMusicSynth() {
 }
 
 const curMusicTrack = () => M.queue[M.i] || null;
+function isPipedMusicTrack(t) {
+  return Boolean(t && t.url && t.url.includes('/api/bridge/stream/'));
+}
+function buildPipedAudioUrl(baseUrl, startSec = 0) {
+  const u = new URL(baseUrl, location.origin);
+  u.searchParams.set('audio', '1');
+  if (startSec > 0) u.searchParams.set('t', String(Math.floor(startSec)));
+  else u.searchParams.delete('t');
+  u.searchParams.set('r', String(Date.now()));
+  return u.pathname + u.search;
+}
 function getMusicTime() {
-  return M.mode === 'real' ? (musicAudio.currentTime || 0) : (M.mode === 'synth' && mActx ? Math.max(0, mActx.currentTime - mSynthT0) : 0);
+  return M.mode === 'real'
+    ? (mOffsetSec + (musicAudio.currentTime || 0))
+    : (M.mode === 'synth' && mActx ? Math.max(0, mActx.currentTime - mSynthT0) : 0);
 }
 function getMusicDur() {
   const t = curMusicTrack();
-  return M.mode === 'real' ? (isFinite(musicAudio.duration) && musicAudio.duration > 0 ? musicAudio.duration : (t?.duration || 0)) : (t?.duration || 0);
+  if (M.mode === 'real') {
+    if (isPipedMusicTrack(t) && t.duration > 0) return t.duration;
+    if (isFinite(musicAudio.duration) && musicAudio.duration > 0) return mOffsetSec + musicAudio.duration;
+    return t?.duration || 0;
+  }
+  return t?.duration || 0;
 }
 function setMusicPlaying(p) {
   M.playing = Boolean(p);
@@ -2221,7 +2239,7 @@ function pauseMusicPlayback() {
   else if (M.mode === 'synth' && mActx) mActx.suspend().catch(() => {});
   setMusicPlaying(false);
 }
-function loadMusicAt(i) {
+function loadMusicAt(i, startSec = 0) {
   const t = M.queue[i];
   if (!t) return;
   if (!video.paused) video.pause();
@@ -2230,26 +2248,61 @@ function loadMusicAt(i) {
   M.i = i;
   stopMusicSynth();
   musicAudio.pause();
+  const seekStart = Math.max(0, Math.floor(Number(startSec) || 0));
   $('#mSeek').disabled = false;
   $('#mSpeed').disabled = false;
   if (t.url) {
     M.mode = 'real';
-    musicAudio.src = t.url;
+    if (isPipedMusicTrack(t)) {
+      mOffsetSec = seekStart;
+      $('#mLabel').textContent = seekStart > 0 ? `Seeking to ${fmt(seekStart)}…` : 'Buffering stream…';
+      musicAudio.src = buildPipedAudioUrl(t.url, seekStart);
+      musicAudio.load();
+    } else {
+      mOffsetSec = 0;
+      const sameSrc = musicAudio.getAttribute('src') === t.url;
+      if (!sameSrc) {
+        musicAudio.src = t.url;
+        musicAudio.load();
+      }
+      try { musicAudio.currentTime = seekStart; } catch {}
+      $('#mLabel').textContent = t.source === 'stream' ? 'Streaming' : 'Now playing';
+    }
     musicAudio.playbackRate = +$('#mSpeed').value || 1;
     musicAudio.play().catch(() => toast('Could not play this audio track'));
   } else {
+    mOffsetSec = 0;
     M.mode = 'synth';
     startMusicSynth(t.seed || 1);
     $('#mSeek').disabled = true;
     $('#mSpeed').disabled = true;
     $('#mSpeed').value = '1';
+    $('#mLabel').textContent = 'Demo beat';
   }
-  $('#mLabel').textContent = t.source === 'stream' ? 'Streaming' : (t.url ? 'Now playing' : 'Demo beat');
   $('#mTitle').textContent = t.title || 'Untitled';
   $('#mArtist').textContent = (t.artist || 'Local music') + (t.album ? ` · ${t.album}` : '') + (t.url ? '' : ' · synthesized');
   if ($('#miniTitle')) $('#miniTitle').textContent = t.title || 'Music';
+  updateMusicBufferedBar();
   setMusicPlaying(true);
   musicTick();
+}
+function seekMusicTo(targetSec) {
+  const t = curMusicTrack();
+  if (!t || M.mode !== 'real') return;
+  const dur = getMusicDur();
+  const clamped = dur > 0 ? Math.max(0, Math.min(dur - 0.5, targetSec)) : Math.max(0, targetSec);
+  if (isPipedMusicTrack(t)) {
+    loadMusicAt(M.i, clamped);
+    return;
+  }
+  try { musicAudio.currentTime = clamped; } catch {}
+  $('#mElapsed').textContent = fmt(clamped);
+  if (dur > 0) {
+    const p = Math.min(1000, (clamped / dur) * 1000);
+    $('#mSeek').value = p;
+    $('#mSeek').style.setProperty('--fill', (p / 10) + '%');
+  }
+  updateMusicBufferedBar();
 }
 function toggleMusicPlay() {
   if (M.i < 0) {
@@ -2261,7 +2314,11 @@ function toggleMusicPlay() {
     if (musicAudio.paused) {
       if (!video.paused) video.pause();
       if (mActx) mActx.resume().catch(() => {});
-      musicAudio.play().catch(() => {});
+      if (musicAudio.ended && isPipedMusicTrack(curMusicTrack())) {
+        loadMusicAt(M.i, 0);
+      } else {
+        musicAudio.play().catch(() => {});
+      }
     } else {
       musicAudio.pause();
     }
@@ -2278,7 +2335,7 @@ function toggleMusicPlay() {
 }
 function nextMusicTrack(auto) {
   if (!M.queue.length) return;
-  if (auto && M.repeat === 'one') return loadMusicAt(M.i);
+  if (auto && M.repeat === 'one') return loadMusicAt(M.i, 0);
   let idx = M.shuffle && M.queue.length > 1
     ? (() => { let r; do { r = Math.floor(Math.random() * M.queue.length); } while (r === M.i); return r; })()
     : M.i + 1;
@@ -2291,19 +2348,31 @@ function nextMusicTrack(auto) {
       return;
     }
   }
-  loadMusicAt(idx);
+  loadMusicAt(idx, 0);
 }
 function prevMusicTrack() {
   if (M.i < 0 || !M.queue.length) return;
   if (getMusicTime() > 3) {
-    if (M.mode === 'real') musicAudio.currentTime = 0;
-    else loadMusicAt(M.i);
+    if (M.mode === 'real') seekMusicTo(0);
+    else loadMusicAt(M.i, 0);
     return;
   }
-  loadMusicAt((M.i - 1 + M.queue.length) % M.queue.length);
+  loadMusicAt((M.i - 1 + M.queue.length) % M.queue.length, 0);
 }
 
-musicAudio.addEventListener('play', () => { if (M.mode === 'real') setMusicPlaying(true); });
+musicAudio.addEventListener('play', () => {
+  if (M.mode === 'real') setMusicPlaying(true);
+});
+musicAudio.addEventListener('playing', () => {
+  const t = curMusicTrack();
+  if (M.mode === 'real' && t) {
+    $('#mLabel').textContent = t.source === 'stream' ? 'Streaming' : 'Now playing';
+    setMusicPlaying(true);
+  }
+});
+musicAudio.addEventListener('waiting', () => {
+  if (M.mode === 'real' && !musicAudio.paused) $('#mLabel').textContent = 'Buffering stream…';
+});
 musicAudio.addEventListener('pause', () => { if (M.mode === 'real' && !musicAudio.ended) setMusicPlaying(false); });
 musicAudio.addEventListener('ended', () => {
   const cur = curMusicTrack();
@@ -2333,8 +2402,10 @@ function updateMusicBufferedBar() {
     start = musicAudio.buffered.start(musicAudio.buffered.length - 1);
     end = musicAudio.buffered.end(musicAudio.buffered.length - 1);
   }
-  bar.style.left = Math.max(0, Math.min(100, (start / dur) * 100)) + '%';
-  bar.style.width = Math.max(0, Math.min(100, ((end - start) / dur) * 100)) + '%';
+  const absStart = mOffsetSec + start;
+  const absEnd = Math.min(dur, mOffsetSec + end);
+  bar.style.left = Math.max(0, Math.min(100, (absStart / dur) * 100)) + '%';
+  bar.style.width = Math.max(0, Math.min(100, ((absEnd - absStart) / dur) * 100)) + '%';
 }
 
 musicAudio.addEventListener('progress', updateMusicBufferedBar);
@@ -2368,10 +2439,7 @@ function commitMusicSeek(rawVal) {
   const pct = Math.max(0, Math.min(1000, Number(rawVal) || 0));
   $('#mSeek').style.setProperty('--fill', (pct / 10) + '%');
   if (M.mode === 'real' && d > 0) {
-    const target = (pct / 1000) * d;
-    $('#mElapsed').textContent = fmt(target);
-    try { musicAudio.currentTime = target; } catch {}
-    updateMusicBufferedBar();
+    seekMusicTo((pct / 1000) * d);
   }
 }
 
@@ -2413,6 +2481,7 @@ $('#mShuffle')?.addEventListener('click', e => {
 $('#mRepeat')?.addEventListener('click', e => {
   M.repeat = { off: 'all', all: 'one', one: 'off' }[M.repeat];
   const b = e.currentTarget;
+  b.dataset.repeat = M.repeat;
   b.classList.toggle('on', M.repeat !== 'off');
   b.setAttribute('aria-pressed', String(M.repeat !== 'off'));
   b.setAttribute('aria-label', 'Repeat: ' + M.repeat);
@@ -2438,8 +2507,8 @@ addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); toggleMusicPlay(); }
   else if (k === 'n') nextMusicTrack(false);
   else if (k === 'p' && M.i >= 0) prevMusicTrack();
-  else if (e.key === 'ArrowRight' && M.mode === 'real') musicAudio.currentTime = Math.min(getMusicDur() || 1e9, musicAudio.currentTime + 5);
-  else if (e.key === 'ArrowLeft' && M.mode === 'real') musicAudio.currentTime = Math.max(0, musicAudio.currentTime - 5);
+  else if (e.key === 'ArrowRight' && M.mode === 'real') seekMusicTo(getMusicTime() + 5);
+  else if (e.key === 'ArrowLeft' && M.mode === 'real') seekMusicTo(getMusicTime() - 5);
   else if (k === 'm') $('#mMute')?.click();
 });
 
@@ -2650,6 +2719,9 @@ $('#musicForm')?.addEventListener('submit', async e => {
   e.preventDefault();
   const url = $('#musicUrl').value.trim();
   if (!url) return;
+  const submitBtn = $('#musicForm button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
+  $('#mLabel').textContent = 'Resolving audio…';
   try {
     const r = await API.resolveAudio(url);
     addMusicTrack({
@@ -2664,7 +2736,10 @@ $('#musicForm')?.addEventListener('submit', async e => {
     }, true);
     $('#musicUrl').value = '';
   } catch (err) {
+    $('#mLabel').textContent = 'Ready';
     toast(err.message || 'Unable to stream audio URL');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 });
 
