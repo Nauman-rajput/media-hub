@@ -5,6 +5,9 @@ const { timingSafeCompare } = require('./auth');
 
 const CSP = [
   "default-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
@@ -14,12 +17,21 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-function applySecurityHeaders(res) {
+function applySecurityHeaders(res, req = null) {
   res.setHeader('Content-Security-Policy', CSP);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  const isHttps = Boolean(
+    req?.socket?.encrypted ||
+    String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https'
+  );
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
 }
 
 /**

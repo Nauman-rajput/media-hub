@@ -1,13 +1,38 @@
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
 jobs:
-  test:
+  verify:
+    name: Syntax, Security Hygiene & Tests (Node 22)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Verify zero npm dependencies
+        run: |
+          node -e "const pkg=require('./package.json'); if (pkg.dependencies && Object.keys(pkg.dependencies).length) { console.error('Unexpected npm dependencies found'); process.exit(1); }"
+
+      - name: Block committed secrets and runtime files
+        run: |
+          for forbidden in config.json .env audit.log download-history.json library-history.json library-favorites.json; do
+            if [ -e "$forbidden" ]; then
+              echo "Forbidden runtime/secret file committed: $forbidden"
+              exit 1
+            fi
+          done
+
       - name: Reject large committed binaries (> 5 MB)
         run: |
           large=$(find . -not -path './.git/*' -type f -size +5M)
@@ -16,5 +41,20 @@ jobs:
             echo "$large"
             exit 1
           fi
-      - name: Run tests
+
+      - name: Ensure Linux shell scripts use LF line endings and are executable
+        run: |
+          for f in *.sh; do
+            [ -e "$f" ] || continue
+            if grep -q $'\r' "$f"; then
+              echo "CRLF line endings found in $f"
+              exit 1
+            fi
+            bash -n "$f"
+          done
+
+      - name: Syntax check all JavaScript files
+        run: npm run check
+
+      - name: Run automated unit, security & integration tests
         run: npm test

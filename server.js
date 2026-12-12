@@ -87,11 +87,16 @@ function createApp(options = {}) {
 
   const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
-    applySecurityHeaders(res);
+    applySecurityHeaders(res, req);
 
     const u = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = u.pathname;
     const method = (req.method || 'GET').toUpperCase();
+
+    if ((method === 'GET' || method === 'HEAD') && pathname === '/healthz') {
+      if (method === 'HEAD') { res.writeHead(200); res.end(); return; }
+      return json(res, 200, { ok: true });
+    }
 
     res.on('finish', () => {
       if (pathname.startsWith('/api/lib/thumbnail/') || pathname.endsWith('/segment') || pathname.startsWith('/css/') || pathname.startsWith('/js/')) return;
@@ -295,7 +300,7 @@ function createApp(options = {}) {
       }
 
       // 5. Static frontend assets
-      if (method === 'GET' && sendStatic(req, res, publicDir, pathname)) {
+      if ((method === 'GET' || method === 'HEAD') && sendStatic(req, res, publicDir, pathname)) {
         return;
       }
 
@@ -305,6 +310,12 @@ function createApp(options = {}) {
       if (!res.headersSent) json(res, 400, { error: err?.message || 'Request failed.' });
     }
   });
+
+  // Slowloris & header-flood hardening
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 65_000;
+  server.requestTimeout = 300_000;
+  server.maxHeadersCount = 64;
 
   return {
     server,

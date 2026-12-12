@@ -64,11 +64,24 @@ function readJsonBody(req, limit = 1024 * 1024) {
 }
 
 function sendStatic(req, res, publicDir, pathname) {
-  const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  let decoded;
+  try { decoded = decodeURIComponent(pathname); } catch { return false; }
+  if (decoded.includes('\0')) return false;
+  const rel = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
   const full = path.resolve(publicDir, rel);
   const relCheck = path.relative(publicDir, full);
   if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) return false;
   if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return false;
+
+  // Reject symlink escape outside publicDir
+  try {
+    const realRoot = fs.realpathSync(publicDir);
+    const realFile = fs.realpathSync(full);
+    const realRel = path.relative(realRoot, realFile);
+    if (realRel.startsWith('..') || path.isAbsolute(realRel)) return false;
+  } catch {
+    return false;
+  }
 
   const stat = fs.statSync(full);
   const etag = `"${crypto.createHash('sha1').update(`${stat.size}-${stat.mtimeMs}`).digest('hex').slice(0, 16)}"`;
@@ -85,6 +98,10 @@ function sendStatic(req, res, publicDir, pathname) {
     'ETag': etag,
     'Cache-Control': (ext === '.html' || ext === '.css' || ext === '.js') ? 'no-cache' : 'public, max-age=3600',
   });
+  if ((req.method || 'GET').toUpperCase() === 'HEAD') {
+    res.end();
+    return true;
+  }
   fs.createReadStream(full).pipe(res);
   return true;
 }

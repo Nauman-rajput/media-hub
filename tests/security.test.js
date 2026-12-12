@@ -68,3 +68,72 @@ test('Public mode disables downloader, library, settings, audit and enforces pub
     await app.close();
   }
 });
+
+test('Hardened security headers, /healthz, and static path traversal rejection', async () => {
+  const app = createApp({ baseDir: path.resolve(__dirname, '..'), noSaveConfig: true });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const port = app.server.address().port;
+  try {
+    const hz = await req(port, 'GET', '/healthz');
+    assert.equal(hz.status, 200);
+    assert.deepEqual(JSON.parse(hz.text), { ok: true });
+    assert.match(hz.headers['content-security-policy'], /object-src 'none'/);
+    assert.match(hz.headers['content-security-policy'], /base-uri 'self'/);
+    assert.match(hz.headers['content-security-policy'], /worker-src 'self'/);
+    assert.equal(hz.headers['x-content-type-options'], 'nosniff');
+    assert.equal(hz.headers['x-frame-options'], 'DENY');
+    assert.equal(hz.headers['cross-origin-opener-policy'], 'same-origin');
+    assert.equal(hz.headers['cross-origin-resource-policy'], 'same-origin');
+    assert.ok(hz.headers['permissions-policy']);
+
+    // Path traversal attempts must never leak files outside public/
+    const t1 = await req(port, 'GET', '/../server.js');
+    const t2 = await req(port, 'GET', '/%2e%2e/config.example.json');
+    const t3 = await req(port, 'GET', '/%2e%2e%2fpackage.json');
+    assert.equal(t1.status, 404);
+    assert.equal(t2.status, 404);
+    assert.equal(t3.status, 404);
+  } finally {
+    await app.close();
+  }
+});
+
+test('One-time disposable PIN rotates on unlock, burns old PIN, and tracks/revokes LAN devices', async () => {
+  const app = createApp({
+    baseDir: path.resolve(__dirname, '..'),
+    noSaveConfig: true,
+    config: { lanAccess: true, lanPin: '246810' },
+  });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const port = app.server.address().port;
+  try {
+    // 1. Unlock with initial PIN succeeds and rotates PIN immediately
+    const u1 = await req(port, 'GET', '/auth', {
+      'X-HUB-PIN': '246810',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/125.0.0.0 Mobile Safari/537.36',
+    });
+    assert.equal(u1.status, 200);
+    assert.ok(u1.headers['set-cookie']?.some(c => c.includes('hub_session=') && c.includes('HttpOnly') && c.includes('SameSite=Strict')));
+
+    const rotatedPin = app.getConfig().lanPin;
+    assert.notEqual(rotatedPin, '246810', 'Disposable PIN must rotate after unlock');
+    assert.equal(rotatedPin.length, 6);
+
+    // 2. Old PIN is burned and rejected
+    const reuse = await req(port, 'GET', '/auth', { 'X-HUB-PIN': '246810' });
+    assert.equal(reuse.status, 401);
+
+    // 3. Connected device appears in /api/lan/devices and can be revoked
+    const listRes = await req(port, 'GET', '/api/lan/devices');
+    assert.equal(listRes.status, 200);
+    const { devices } = JSON.parse(listRes.text);
+    assert.equal(devices.length, 1);
+    assert.match(devices[0].name, /Pixel 8/);
+
+    const kick = await req(port, 'DELETE', `/api/lan/devices/${devices[0].id}`, { 'Content-Type': 'application/json' }, '{}');
+    assert.equal(kick.status, 200);
+    assert.equal(JSON.parse(kick.text).devices.length, 0);
+  } finally {
+    await app.close();
+  }
+});
