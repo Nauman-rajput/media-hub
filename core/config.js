@@ -17,8 +17,8 @@ const DEFAULTS = {
     ? 'D:\\You Tube downladed Videos\\Videos'
     : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Videos`,
   musicFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\Music'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Music`,
+    ? 'D:\\You Tube downladed Videos\\Audios'
+    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Audios`,
   thumbnailFolder: IS_WIN
     ? 'D:\\You Tube downladed Videos\\media-hub\\thumbnails'
     : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/media-hub/thumbnails`,
@@ -96,7 +96,7 @@ function loadConfig(baseDir) {
 
   cfg.libraryFolder = adaptFolderForPlatform(cfg.libraryFolder, baseDir, '../Videos');
   cfg.downloadFolder = adaptFolderForPlatform(cfg.downloadFolder, baseDir, '../Videos');
-  cfg.musicFolder = adaptFolderForPlatform(cfg.musicFolder, baseDir, '../Music');
+  cfg.musicFolder = adaptFolderForPlatform(cfg.musicFolder, baseDir, '../Audios');
   cfg.thumbnailFolder = adaptFolderForPlatform(cfg.thumbnailFolder, baseDir, './thumbnails');
   cfg.toolsFolder = adaptFolderForPlatform(cfg.toolsFolder, baseDir, '../ffmpeg');
 

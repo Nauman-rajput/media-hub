@@ -305,6 +305,23 @@ function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}, mountedRoots =
     if (adaptedDl && fs.existsSync(adaptedDl)) bestDownloads = adaptedDl;
   }
 
+  let bestMusic = path.join(parentDir, 'Audios');
+  if (existingCfg && existingCfg.musicFolder) {
+    const adaptedMusic = adaptFolderForPlatform(existingCfg.musicFolder, baseDir, '../Audios');
+    if (adaptedMusic) bestMusic = path.resolve(baseDir, adaptedMusic);
+  } else {
+    const musicCandidates = [
+      path.join(parentDir, 'Audios'),
+      path.join(parentDir, 'Music'),
+      ...mountedRoots.map(r => path.join(r, 'You Tube downladed Videos', 'Audios')),
+      path.join(os.homedir(), 'Music'),
+    ];
+    const hitMusic = musicCandidates.find(p => {
+      try { return fs.existsSync(p) && fs.statSync(p).isDirectory(); } catch { return false; }
+    });
+    if (hitMusic) bestMusic = hitMusic;
+  }
+
   let bestThumbnails = path.join(baseDir, 'thumbnails');
   if (existingCfg && existingCfg.thumbnailFolder) {
     const adaptedThumb = adaptFolderForPlatform(existingCfg.thumbnailFolder, baseDir, './thumbnails');
@@ -315,6 +332,7 @@ function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}, mountedRoots =
     candidates: candidates.filter(c => c.exists),
     recommendedLibraryFolder: bestLibrary,
     recommendedDownloadFolder: bestDownloads,
+    recommendedMusicFolder: bestMusic,
     recommendedThumbnailFolder: bestThumbnails,
   };
 }
@@ -382,6 +400,7 @@ function printReport(report) {
   console.log('--- 3. Recommended Configuration ---');
   console.log(`  Library Folder   : ${report.folders.recommendedLibraryFolder}`);
   console.log(`  Download Folder  : ${report.folders.recommendedDownloadFolder}`);
+  console.log(`  Audio/Music Dir  : ${report.folders.recommendedMusicFolder}`);
   console.log(`  Thumbnail Folder : ${report.folders.recommendedThumbnailFolder}`);
   console.log(`  Tools Folder     : ${report.tools.recommendedToolsFolder}`);
   console.log(`  Server Port      : ${report.port}`);
@@ -424,6 +443,7 @@ async function runCli(argv = process.argv.slice(2)) {
 
   let libraryFolder = report.folders.recommendedLibraryFolder;
   let downloadFolder = report.folders.recommendedDownloadFolder;
+  let musicFolder = report.folders.recommendedMusicFolder;
   let thumbnailFolder = report.folders.recommendedThumbnailFolder;
   let toolsFolder = report.tools.recommendedToolsFolder;
   let port = report.port;
@@ -447,6 +467,7 @@ async function runCli(argv = process.argv.slice(2)) {
 
       const dlDefault = downloadFolder === report.folders.recommendedLibraryFolder ? libraryFolder : downloadFolder;
       downloadFolder = path.resolve(BASE_DIR, await ask('Download folder', dlDefault));
+      musicFolder = path.resolve(BASE_DIR, await ask('Audio downloads & Music folder', musicFolder));
       thumbnailFolder = path.resolve(BASE_DIR, await ask('Thumbnail cache folder', thumbnailFolder));
       toolsFolder = path.resolve(BASE_DIR, await ask('Tools folder (ffmpeg/yt-dlp)', toolsFolder));
 
@@ -463,6 +484,7 @@ async function runCli(argv = process.argv.slice(2)) {
 
   ensureDir(libraryFolder);
   ensureDir(downloadFolder);
+  ensureDir(musicFolder);
   ensureDir(thumbnailFolder);
 
   const merged = {
@@ -471,6 +493,7 @@ async function runCli(argv = process.argv.slice(2)) {
     port,
     libraryFolder,
     downloadFolder,
+    musicFolder,
     thumbnailFolder,
     toolsFolder,
   };

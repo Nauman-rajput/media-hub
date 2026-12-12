@@ -2314,12 +2314,40 @@ musicAudio.addEventListener('error', () => {
   if (musicAudio.getAttribute('src')) toast('Cannot play this audio (unsupported format or network error)');
 });
 
+function updateMusicBufferedBar() {
+  const bar = $('#mBufferedBar');
+  if (!bar) return;
+  const dur = getMusicDur();
+  if (M.mode !== 'real' || !dur || !musicAudio.buffered.length) {
+    bar.style.left = '0%';
+    bar.style.width = '0%';
+    return;
+  }
+  const t = musicAudio.currentTime || 0;
+  let start = 0, end = 0;
+  for (let i = 0; i < musicAudio.buffered.length; i++) {
+    const s = musicAudio.buffered.start(i), e = musicAudio.buffered.end(i);
+    if (s <= t + 0.5 && e >= end) { start = s; end = e; }
+  }
+  if (end <= 0) {
+    start = musicAudio.buffered.start(musicAudio.buffered.length - 1);
+    end = musicAudio.buffered.end(musicAudio.buffered.length - 1);
+  }
+  bar.style.left = Math.max(0, Math.min(100, (start / dur) * 100)) + '%';
+  bar.style.width = Math.max(0, Math.min(100, ((end - start) / dur) * 100)) + '%';
+}
+
+musicAudio.addEventListener('progress', updateMusicBufferedBar);
+musicAudio.addEventListener('loadedmetadata', updateMusicBufferedBar);
+musicAudio.addEventListener('canplay', updateMusicBufferedBar);
+musicAudio.addEventListener('timeupdate', updateMusicBufferedBar);
+
 function musicTick() {
   if (M.i < 0) return;
   const d = getMusicDur(), t = getMusicTime();
-  $('#mElapsed').textContent = fmt(t);
-  $('#mDuration').textContent = fmt(d);
   if (!mSeeking) {
+    $('#mElapsed').textContent = fmt(t);
+    $('#mDuration').textContent = fmt(d);
     const p = d ? Math.min(1000, (t / d) * 1000) : 0;
     $('#mSeek').value = p;
     $('#mSeek').style.setProperty('--fill', (p / 10) + '%');
@@ -2335,14 +2363,45 @@ function musicTick() {
 }
 setInterval(musicTick, 250);
 
-$('#mSeek')?.addEventListener('input', e => {
-  mSeeking = true;
-  if (M.mode === 'real' && isFinite(musicAudio.duration) && musicAudio.duration > 0) {
-    musicAudio.currentTime = (e.target.value / 1000) * musicAudio.duration;
+function commitMusicSeek(rawVal) {
+  const d = getMusicDur();
+  const pct = Math.max(0, Math.min(1000, Number(rawVal) || 0));
+  $('#mSeek').style.setProperty('--fill', (pct / 10) + '%');
+  if (M.mode === 'real' && d > 0) {
+    const target = (pct / 1000) * d;
+    $('#mElapsed').textContent = fmt(target);
+    try { musicAudio.currentTime = target; } catch {}
+    updateMusicBufferedBar();
   }
-  e.target.style.setProperty('--fill', (e.target.value / 10) + '%');
+}
+
+$('#mSeek')?.addEventListener('pointerdown', () => { mSeeking = true; });
+addEventListener('pointerup', () => { if (mSeeking) mSeeking = false; });
+addEventListener('pointercancel', () => { if (mSeeking) mSeeking = false; });
+$('#mSeek')?.addEventListener('input', e => {
+  const val = Number(e.target.value) || 0;
+  e.target.style.setProperty('--fill', (val / 10) + '%');
+  const d = getMusicDur();
+  if (d > 0) $('#mElapsed').textContent = fmt((val / 1000) * d);
 });
-$('#mSeek')?.addEventListener('change', () => { mSeeking = false; });
+$('#mSeek')?.addEventListener('change', e => {
+  mSeeking = false;
+  commitMusicSeek(e.target.value);
+});
+$('#mSeekWrap')?.addEventListener('mousemove', e => {
+  const tip = $('#mSeekTooltip');
+  const d = getMusicDur();
+  if (!tip || M.mode !== 'real' || !d) { if (tip) tip.hidden = true; return; }
+  const r = e.currentTarget.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  tip.textContent = fmt(frac * d);
+  tip.style.left = (frac * 100) + '%';
+  tip.hidden = false;
+});
+$('#mSeekWrap')?.addEventListener('mouseleave', () => {
+  const tip = $('#mSeekTooltip');
+  if (tip) tip.hidden = true;
+});
 $('#mPlay')?.addEventListener('click', toggleMusicPlay);
 $('#mNext')?.addEventListener('click', () => nextMusicTrack(false));
 $('#mPrev')?.addEventListener('click', prevMusicTrack);
@@ -2419,18 +2478,37 @@ $('#mPlaylists')?.addEventListener('click', async e => {
   renderMusicTracks();
 });
 
-$('#mNewPlaylist')?.addEventListener('click', async () => {
-  const name = window.prompt('New playlist name:');
-  if (!name || !name.trim()) return;
+function togglePlaylistForm(show) {
+  const form = $('#mPlaylistForm');
+  const btn = $('#mNewPlaylist');
+  if (!form || !btn) return;
+  form.hidden = !show;
+  btn.hidden = show;
+  if (show) {
+    $('#mPlaylistInput').value = '';
+    $('#mPlaylistInput').focus();
+  }
+}
+
+$('#mNewPlaylist')?.addEventListener('click', () => togglePlaylistForm(true));
+$('#mPlaylistCancel')?.addEventListener('click', () => togglePlaylistForm(false));
+$('#mPlaylistInput')?.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); togglePlaylistForm(false); }
+});
+$('#mPlaylistForm')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = ($('#mPlaylistInput')?.value || '').trim();
+  if (!name) return;
   const cur = curMusicTrack();
   const initialIds = cur && cur.serverTrack ? [cur.id] : [];
   try {
-    const res = await API.createPlaylist(name.trim(), initialIds);
+    const res = await API.createPlaylist(name, initialIds);
     M.playlists = res.playlists || [];
     M.activePlaylistId = res.playlist?.id || null;
+    togglePlaylistForm(false);
     renderMusicPlaylists();
     renderMusicTracks();
-    toast(`Playlist "${name.trim()}" created`);
+    toast(`Playlist "${name}" created`);
   } catch (err) { toast(err.message); }
 });
 
@@ -2460,19 +2538,49 @@ function renderMusicTracks() {
       const isFav = M.favorites.has(t.id);
       const favBtn = t.serverTrack
         ? `<button type="button" class="track-fav ${isFav ? 'on' : ''}" data-mfav="${esc(t.id)}" aria-label="${isFav ? 'Remove favorite' : 'Add favorite'}" title="${isFav ? 'Unfavorite' : 'Favorite'}">${icon('heart')}</button>`
-        : '<span></span>';
+        : '';
+      const plBtn = t.serverTrack && M.playlists.length
+        ? (activePl
+          ? `<button type="button" class="track-pl-btn" data-mpl-rem="${esc(t.id)}" title="Remove from ${esc(activePl.name)}" aria-label="Remove from playlist">−</button>`
+          : `<button type="button" class="track-pl-btn" data-mpl-add="${esc(t.id)}" title="Add to ${esc(M.playlists[0].name)}" aria-label="Add to playlist">+</button>`)
+        : '';
       return `<div class="track ${i === M.i ? 'current' : ''}" data-mi="${i}" role="button" tabindex="0">
         <span class="idx">${i === M.i ? `<span class="eqbars ${M.playing ? '' : 'off'}"><i></i><i></i><i></i><i></i></span>` : (i + 1)}</span>
         <span class="track-meta"><b>${esc(t.title)}</b><span class="muted">${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''}</span></span>
         <span class="badge">${esc(t.codec || t.source)}</span>
         <span class="muted">${t.duration ? fmt(t.duration) : '—'}</span>
-        <span class="track-actions">${favBtn}</span>
+        <span class="track-actions">${plBtn}${favBtn}</span>
       </div>`;
     }).join('')
     : '<div class="empty-state"><p>No tracks here yet. Add audio files, paste a stream link, or press <b>Demo beat</b>.</p></div>';
 }
 
 $('#trackList')?.addEventListener('click', async e => {
+  const plAdd = e.target.closest('[data-mpl-add]');
+  if (plAdd && M.playlists.length) {
+    e.stopPropagation();
+    const targetPl = M.playlists[0];
+    try {
+      const res = await API.updatePlaylist(targetPl.id, { addTrackId: plAdd.dataset.mplAdd });
+      M.playlists = res.playlists || [];
+      renderMusicPlaylists();
+      renderMusicTracks();
+      toast(`Added to "${targetPl.name}"`);
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  const plRem = e.target.closest('[data-mpl-rem]');
+  if (plRem && M.activePlaylistId) {
+    e.stopPropagation();
+    try {
+      const res = await API.updatePlaylist(M.activePlaylistId, { removeTrackId: plRem.dataset.mplRem });
+      M.playlists = res.playlists || [];
+      renderMusicPlaylists();
+      renderMusicTracks();
+      toast('Removed from playlist');
+    } catch (err) { toast(err.message); }
+    return;
+  }
   const fav = e.target.closest('[data-mfav]');
   if (fav) {
     e.stopPropagation();
@@ -2665,7 +2773,7 @@ function drawViz(ts) {
   mG.globalAlpha = 1;
 
   if (mVizMode === 'bars' || reduced) {
-    const N = Math.max(24, Math.min(96, Math.floor(mVW / 12))), bw = mVW / N, usable = mVH * 0.62;
+    const N = Math.max(24, Math.min(96, Math.floor(mVW / 12))), bw = mVW / N, usable = mVH * (mVW < 520 ? 0.44 : 0.58);
     for (let i = 0; i < N; i++) {
       const idx = Math.min(1023, Math.floor(Math.pow(i / N, 1.6) * maxBin) + 1);
       const v = Math.pow(mFq[idx] / 255, 1.25);

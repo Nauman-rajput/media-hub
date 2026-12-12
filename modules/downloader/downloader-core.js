@@ -639,8 +639,11 @@ function createDownloadManager(options = {}) {
     if (job.logs.length > MAX_LOG_LINES) job.logs.splice(0, job.logs.length - MAX_LOG_LINES);
   }
 
-  function getDownloadRoot() {
+  function getDownloadRoot(mode = 'video') {
     const cfg = getConfig();
+    if (mode === 'audio' && cfg.musicFolder && typeof cfg.musicFolder === 'string') {
+      return path.resolve(baseDirectory, cfg.musicFolder);
+    }
     return path.resolve(baseDirectory, cfg.downloadFolder || './Videos');
   }
 
@@ -692,7 +695,7 @@ function createDownloadManager(options = {}) {
   async function enqueue(input = {}) {
     const parsed = await assertSafeDownloadUrl(input.url, options);
     const normalized = normalizeJobOptions(input);
-    const root = getDownloadRoot();
+    const root = getDownloadRoot(normalized.mode);
     resolveTargetFolder(root, normalized.subfolder);
 
     const id = crypto.randomBytes(6).toString('hex');
@@ -760,7 +763,7 @@ function createDownloadManager(options = {}) {
   async function startJob(job) {
     const cfg = getConfig();
     const tools = resolveTools(cfg, baseDirectory);
-    const root = getDownloadRoot();
+    const root = getDownloadRoot(job.mode);
     const thumbRoot = getThumbnailRoot();
     let targetDir;
     let thumbDir;
@@ -1104,7 +1107,11 @@ function createDownloadManager(options = {}) {
   }
 
   function resolveDownloadFile(relativePath) {
-    return resolveInside(getDownloadRoot(), relativePath);
+    const videoMatch = resolveInside(getDownloadRoot('video'), relativePath);
+    if (videoMatch && fs.existsSync(videoMatch)) return videoMatch;
+    const audioMatch = resolveInside(getDownloadRoot('audio'), relativePath);
+    if (audioMatch && fs.existsSync(audioMatch)) return audioMatch;
+    return videoMatch;
   }
 
   function resolveThumbnailFile(relativePath) {

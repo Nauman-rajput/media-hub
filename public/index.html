@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=23">
+<link rel="stylesheet" href="./css/app.css?v=24">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -271,7 +271,15 @@
         <span class="beat-dot" id="beatDot">BEAT</span>
       </div>
       <div class="deck music-deck">
-        <div class="timeline"><span id="mElapsed">0:00</span><input id="mSeek" class="range" type="range" min="0" max="1000" value="0" aria-label="Seek audio"><span id="mDuration">0:00</span></div>
+        <div class="timeline">
+          <span class="time" id="mElapsed">0:00</span>
+          <div class="seek-wrap music-seek-wrap" id="mSeekWrap">
+            <div class="buffered" aria-hidden="true"><span id="mBufferedBar"></span></div>
+            <input id="mSeek" class="range seek-range" type="range" min="0" max="1000" value="0" aria-label="Seek audio">
+            <output id="mSeekTooltip" class="seek-tooltip" hidden>0:00</output>
+          </div>
+          <span class="time" id="mDuration">0:00</span>
+        </div>
         <div class="controls">
           <div class="transport">
             <button type="button" id="mShuffle" class="icon-button" data-icon="shuffle" aria-pressed="false" aria-label="Shuffle" title="Shuffle"></button>
@@ -291,6 +299,11 @@
     <div class="music-playlists-bar">
       <div class="music-pl-chips" id="mPlaylists"></div>
       <div class="music-pl-actions">
+        <form class="music-pl-form" id="mPlaylistForm" hidden>
+          <input id="mPlaylistInput" class="text-input music-pl-input" type="text" maxlength="60" placeholder="Playlist name…" autocomplete="off">
+          <button type="submit" class="button primary small">Create</button>
+          <button type="button" class="button secondary small" id="mPlaylistCancel">Cancel</button>
+        </form>
         <button type="button" class="button secondary small" id="mNewPlaylist">+ New playlist</button>
       </div>
     </div>
@@ -403,7 +416,7 @@
     <div class="card sec" id="sec-storage"><h3>Storage</h3>
       <div class="setting setting-stack"><span>Library folder<small>Your original videos stay here</small></span><input class="text-input" id="libFolder" value="D:/Videos" spellcheck="false"></div>
       <div class="setting setting-stack"><span>Download folder<small>Shown in Library as “Downloaded”</small></span><input class="text-input" id="dlFolder" value="D:/Downloads/MediaHub" spellcheck="false"></div>
-      <div class="setting setting-stack"><span>Music folder<small>Scanned for local audio tracks (MP3, FLAC, M4A, Opus, WAV)</small></span><input class="text-input" id="musicFolder" value="D:/Music" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Audio downloads &amp; Music folder<small>Audio-only downloads save here and appear automatically in Music</small></span><input class="text-input" id="musicFolder" value="D:/Audios" spellcheck="false"></div>
       <div class="setting setting-stack"><span class="muted">Paths are checked on the server (absolute, readable, not a symlink).</span><button class="button primary small" id="saveStorage">Save folders</button></div>
     </div>
     <div class="card sec" id="sec-network"><h3>Network &amp; LAN</h3>
@@ -455,6 +468,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=23"></script>
+<script src="./js/app.js?v=24"></script>
 </body>
 </html>

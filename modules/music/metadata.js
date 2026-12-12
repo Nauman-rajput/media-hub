@@ -72,7 +72,12 @@ function createMetadataProber({ toolManager }) {
             const album = pickTag(tags, ['album']) || '';
             const rawDur = Number((parsed.format && parsed.format.duration) || (audioStream && audioStream.duration) || 0);
             const duration = Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 10) / 10 : 0;
-            const codec = String((audioStream && audioStream.codec_name) || ext || '').toUpperCase().slice(0, 24);
+            const rawCodec = String((audioStream && audioStream.codec_name) || ext || '').toLowerCase();
+            const codec = rawCodec.startsWith('pcm_')
+              ? 'WAV'
+              : rawCodec === 'vorbis'
+                ? 'OGG'
+                : (rawCodec || ext || 'AUDIO').toUpperCase().slice(0, 12);
 
             const meta = {
               title,
