@@ -3,6 +3,7 @@
   "port": 8080,
   "libraryFolder": "D:\\Videos",
   "downloadFolder": "D:\\Downloads\\MediaHub",
+  "musicFolder": "D:\\Music",
   "thumbnailFolder": "./thumbnails",
   "toolsFolder": "./tools",
   "includeSubfolders": true,

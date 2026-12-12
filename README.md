@@ -4,13 +4,13 @@
 
 # Media Hub
 
-**Self-Hosted Local & LAN Cinema Platform — Adaptive Player · Downloader · Frame Library**
+**Self-Hosted Local & LAN Cinema Platform — Adaptive Player · Music Studio · Downloader · Frame Library**
 
 [![CI](https://github.com/Nauman-rajput/media-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Nauman-rajput/media-hub/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-edb877)](package.json)
 [![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20Docker-4b5563)](#windows-bat--linux-sh-scripts-guide)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-11%20Passing-10b981)](tests/)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-13%20Passing-10b981)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 *One unified web app. Zero npm dependencies. Built for local playback, seamless ABR streaming, fast downloads, and secure Wi-Fi LAN sharing.*
@@ -74,6 +74,11 @@ Seamless quality switching (`Auto`, `Original`, `1080p`–`240p`) without restar
 | :---: | :---: |
 | ![Frame Local Video Library](docs/screenshots/library-grid.png) | ![Downloader Live Queue](docs/screenshots/downloader-queue.png) |
 
+### Music Studio (Live Web Audio Visualizer · Bars / Wave / Orb)
+Stream same-origin audio links or play local MP3, FLAC, M4A, Opus, OGG, and WAV tracks with `fftSize: 2048` spectrum analysis, Bass/Voice/Treble meters, beat pulse, playlists, favorites, and a persistent sidebar mini-player:
+
+![Media Hub Music Visualizer](docs/screenshots/music-visualizer.png)
+
 ### Settings, Appearance & Controls
 ![Media Hub Settings & Appearance](docs/screenshots/settings.png)
 
@@ -103,7 +108,8 @@ xychart-beta
 
 | Module | Key Capabilities |
 | ------ | ---------------- |
-| **Adaptive Player** *(Media Bridge + Local)* | YouTube, HLS/M3U8, direct MP4/WebM/MKV & local files · **MSE 2s fMP4 ABR** · seamless mid-stream quality switch (`Auto`, `Original`, `1080p`–`240p`) · ~10s buffer target · visible buffered seek bar · SRT/VTT subtitles · PiP · frame screenshots · automatic `720p` codec fallback |
+| **Adaptive Player** *(Media Bridge + Local)* | YouTube, HLS/M3U8, direct MP4/WebM/MKV & local files · **MSE 2s fMP4 ABR** · seamless mid-stream quality switch (`Auto`, `Original`, `1080p`–`240p`) · ~10s buffer target · visible buffered seek bar · non-blocking buffering pill · seamless stream loop · SRT/VTT subtitles · PiP · frame screenshots |
+| **Music Studio** *(Web Audio + Range)* | Separate `modules/music/` audio engine (`MP3`, `FLAC`, `M4A`, `AAC`, `Opus`, `OGG`, `WAV`, `WebM`) · exact MIME + HTTP `206` Range streaming · Web Audio `AnalyserNode` (`fftSize 2048`) with **Bars / Wave / Orb** visualizer, Bass/Voice/Treble meters & beat detection · persistent `<audio>` + sidebar mini-player · Favorites & Playlists (deleting playlists never touches audio files) · built-in Demo Beat synth |
 | **Downloader** *(`yt-dlp` + `FFmpeg`)* | Pre-download metadata & thumbnail inspection · video (`MKV`/`MP4`/`WebM`) or audio-only extraction · live SSE progress bar, speed & ETA · scrolling log drawer · cancel/retry/remove/clear controls · automatic sync straight into Library |
 | **Local Library** *(Frame)* | Uniform 16:9 poster grid · automatic cached FFmpeg thumbnails · format & duration badges · bottom-edge watch-progress resume bars · instant search (`/`) · sorting · favorites · subfolder scanning |
 | **Wi-Fi LAN & Disposable PIN** | Live zero-restart LAN toggle · **one-time disposable PIN** that auto-rotates immediately after every device connects · live **Connected LAN Devices** panel in Sidebar & Settings · 1-click host-only device revocation |
@@ -286,9 +292,10 @@ media-hub/
 │   ├── security.js           # Strict CSP, CSRF, COOP/CORP, Permissions-Policy & rate limiter
 │   └── tool-manager.js       # Resolves & inspects ffmpeg, ffprobe, and yt-dlp binaries
 ├── modules/
-│   ├── bridge/               # Online stream resolution (YouTube, HLS, direct) & ABR streaming
+│   ├── bridge/               # Online stream resolution (YouTube, HLS, direct, audioOnly) & ABR
 │   ├── downloader/           # yt-dlp metadata inspector, queue worker & live log streaming
-│   └── library/              # Local video scanner, FFmpeg thumbnail cache, resume & favorites
+│   ├── library/              # Local video scanner, FFmpeg thumbnail cache, resume & favorites
+│   └── music/                # Separate audio module: scanner, ffprobe metadata, playlists & Range audio
 ├── public/
 │   ├── index.html            # Single-page app shell, splash overlay, offline view & modals
 │   ├── css/app.css           # Responsive cinema Dark/Light theme styles
@@ -355,6 +362,7 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | `PUBLIC_TOKEN` | `""` | Required `Authorization: Bearer` / `X-Public-Token` when `MODE=public` |
 | `LIBRARY_FOLDER` | `config.json` | Local video library directory |
 | `DOWNLOAD_FOLDER` | `config.json` | Downloader output directory |
+| `MUSIC_FOLDER` | `config.json` | Local music directory (MP3, FLAC, M4A, AAC, Opus, OGG, WAV) |
 | `THUMBNAIL_FOLDER` | `./thumbnails` | Cached video thumbnails directory |
 | `TOOLS_FOLDER` | `./tools` | Optional portable directory containing `ffmpeg`, `ffprobe`, `yt-dlp` |
 
@@ -378,6 +386,11 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | `GET /api/lib/abr/:id/segment` | Local / LAN | Serve aligned 2s fMP4 ABR segment for local library videos |
 | `POST /api/dl/inspect` | Local / LAN | Inspect remote video metadata & available qualities |
 | `POST /api/dl/jobs` | Local / LAN | Enqueue a video or audio download job |
+| `GET /api/music/tracks` | Local / LAN | Search, filter, sort & paginate local/downloaded audio tracks |
+| `GET /api/music/audio/:id` | Local / LAN | Stream audio track with HTTP `206` Range, exact MIME & realpath confinement |
+| `GET/POST/PATCH/DELETE /api/music/playlists` | Local / LAN | Manage audio playlists (JSON store only — never deletes files) |
+| `GET/POST /api/music/favorites` | Local / LAN | Explicit `add` / `remove` music track favorites |
+| `POST /api/music/history` | Local / LAN | Record audio resume position & completion |
 
 </details>
 

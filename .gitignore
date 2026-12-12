@@ -4,6 +4,7 @@ audit.log
 download-history.json
 library-history.json
 library-favorites.json
+music-store.json
 thumbnails/
 
 # OS & editor files

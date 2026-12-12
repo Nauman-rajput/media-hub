@@ -4,14 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { MIME } = require('./http');
 
-function sendRangeFile(req, res, filePath, { download = false } = {}) {
+function sendRangeFile(req, res, filePath, { download = false, contentType: explicitType = '' } = {}) {
   let stat;
   try { stat = fs.statSync(filePath); }
   catch { res.writeHead(404); res.end('Not found'); return; }
 
   const ext = path.extname(filePath).toLowerCase();
-  const contentType = MIME[ext] || 'application/octet-stream';
+  const contentType = explicitType || MIME[ext] || 'application/octet-stream';
   const total = stat.size;
+  const isHead = (req.method || 'GET').toUpperCase() === 'HEAD';
   const extra = download
     ? { 'Content-Disposition': `attachment; filename="${path.basename(filePath).replace(/"/g, '')}"` }
     : {};
@@ -31,6 +32,7 @@ function sendRangeFile(req, res, filePath, { download = false } = {}) {
       'Cache-Control': 'no-store',
       ...extra,
     });
+    if (isHead) { res.end(); return; }
     fs.createReadStream(filePath, { start, end }).pipe(res);
   } else {
     res.writeHead(200, {
@@ -40,6 +42,7 @@ function sendRangeFile(req, res, filePath, { download = false } = {}) {
       'Cache-Control': 'no-store',
       ...extra,
     });
+    if (isHead) { res.end(); return; }
     fs.createReadStream(filePath).pipe(res);
   }
 }

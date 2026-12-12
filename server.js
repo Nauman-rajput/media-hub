@@ -20,6 +20,7 @@ const remoteStream = require('./modules/bridge/remote-stream');
 const { createBridgeModule } = require('./modules/bridge');
 const { createDownloaderModule } = require('./modules/downloader');
 const { createLibraryModule } = require('./modules/library');
+const { createMusicModule } = require('./modules/music');
 
 function ts() {
   return new Date().toTimeString().slice(0, 8);
@@ -73,6 +74,7 @@ function createApp(options = {}) {
   });
 
   const library = createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr });
+  const music = createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventHub, log });
   const bridge = createBridgeModule({ toolManager, jobLimiter, rateLimit: apiRateLimit, log, getConfig, abr });
   const downloader = createDownloaderModule({
     baseDir,
@@ -82,7 +84,12 @@ function createApp(options = {}) {
     audit,
     rateLimit: apiRateLimit,
     log,
-    onCompleted: () => { library.scanAll().catch(() => {}); },
+    onCompleted: (job) => {
+      library.scanAll().catch(() => {});
+      if (!job || job.mode === 'audio' || job.audioOnly) {
+        music.onAudioDownloadCompleted(job?.outputPath || job?.filePath || '').catch(() => {});
+      }
+    },
   });
 
   const server = http.createServer(async (req, res) => {
@@ -197,7 +204,7 @@ function createApp(options = {}) {
           abrSegmentDuration: abr.SEG_DURATION,
           uptimeSec: Math.floor((Date.now() - bootAt) / 1000),
           folders: access.local
-            ? { libraryFolder: config.libraryFolder, downloadFolder: config.downloadFolder }
+            ? { libraryFolder: config.libraryFolder, downloadFolder: config.downloadFolder, musicFolder: config.musicFolder }
             : undefined,
           ...(access.local && config.lanAccess && config.lanPin ? { lanPin: config.lanPin } : {}),
           defaults: {
@@ -235,6 +242,12 @@ function createApp(options = {}) {
             return json(res, 400, { error: 'downloadFolder must be an absolute, readable non-symlink directory.' });
           }
           config.downloadFolder = body.downloadFolder.trim();
+        }
+        if (typeof body.musicFolder === 'string') {
+          if (!isValidFolder(body.musicFolder.trim())) {
+            return json(res, 400, { error: 'musicFolder must be an absolute, readable non-symlink directory.' });
+          }
+          config.musicFolder = body.musicFolder.trim();
         }
         if (body.maxConcurrentDownloads !== undefined) {
           config.maxConcurrentDownloads = Math.max(1, Math.min(4, Number(body.maxConcurrentDownloads) || 2));
@@ -292,6 +305,10 @@ function createApp(options = {}) {
       }
       if (pathname.startsWith('/api/dl/')) {
         const handled = await downloader.handle(req, res, u, access);
+        if (handled !== false) return;
+      }
+      if (pathname.startsWith('/api/music/') || pathname === '/api/lib/music') {
+        const handled = await music.handle(req, res, u, access);
         if (handled !== false) return;
       }
       if (pathname.startsWith('/api/lib/')) {

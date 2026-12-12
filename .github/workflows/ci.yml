@@ -26,7 +26,7 @@ jobs:
 
       - name: Block committed secrets and runtime files
         run: |
-          for forbidden in config.json .env audit.log download-history.json library-history.json library-favorites.json; do
+          for forbidden in config.json .env audit.log download-history.json library-history.json library-favorites.json music-store.json; do
             if [ -e "$forbidden" ]; then
               echo "Forbidden runtime/secret file committed: $forbidden"
               exit 1

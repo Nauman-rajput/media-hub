@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=22">
+<link rel="stylesheet" href="./css/app.css?v=23">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -57,11 +57,13 @@
   <nav>
     <button type="button" class="nav-item" data-view="overview"><span data-icon="home"></span><span>Overview</span></button>
     <button type="button" class="nav-item" data-view="player"><span data-icon="play"></span><span>Player</span></button>
+    <button type="button" class="nav-item" data-view="music"><span data-icon="music"></span><span>Music</span><span class="pill" id="musicCount">0</span></button>
     <button type="button" class="nav-item" data-view="downloader"><span data-icon="download"></span><span>Downloader</span><span class="pill" id="jobCount">0</span></button>
     <button type="button" class="nav-item" data-view="library"><span data-icon="grid"></span><span>Library</span><span class="pill" id="libCount">0</span></button>
     <button type="button" class="nav-item" data-view="system"><span data-icon="pulse"></span><span>System</span></button>
     <button type="button" class="nav-item" data-view="preferences"><span data-icon="settings"></span><span>Settings</span></button>
   </nav>
+  <button type="button" class="mini-now" id="miniNow" data-go="music" hidden><span class="eqbars off" id="miniEq"><i></i><i></i><i></i><i></i></span><span id="miniTitle">—</span></button>
   <div class="sidebar-footer">
     <button type="button" class="status-line status-btn" data-go="system" title="View media tools status"><span class="status-dot" id="toolDot"></span><span id="toolText">Checking tools…</span></button>
     <button type="button" class="status-line status-btn" id="sidebarLanBtn" data-go="preferences" data-jump-sec="sec-network" title="Configure LAN access & connected devices"><span class="status-dot off" id="lanDot"></span><span id="lanStatus">LAN: off</span><span class="pill lan-count-pill" id="sidebarLanBadge" hidden>0</span></button>
@@ -117,6 +119,7 @@
         <p class="muted">Stream any link, download from supported sites, and browse your local collection — one app, one PIN.</p>
         <div class="hero-actions">
           <button type="button" class="button primary small" data-go="player"><span data-icon="play"></span><span>Stream link</span></button>
+          <button type="button" class="button small" data-go="music"><span data-icon="music"></span><span>Music</span></button>
           <button type="button" class="button small" data-go="library"><span data-icon="grid"></span><span>Open library</span></button>
           <button type="button" class="button small" data-go="downloader"><span data-icon="download"></span><span>Download</span></button>
         </div>
@@ -137,6 +140,7 @@
     <div class="section-heading"><h2>Modules</h2></div>
     <div class="module-grid">
       <button type="button" class="card module-card" data-go="player"><span class="module-icon" data-icon="play"></span><span class="eyebrow">Media Bridge</span><strong>Player</strong><p>Direct links, HLS / M3U8 and supported sites, with quality selection and stream history.</p><span class="module-link">Open →</span></button>
+      <button type="button" class="card module-card" data-go="music"><span class="module-icon" data-icon="music"></span><span class="eyebrow">Audio Studio</span><strong>Music</strong><p>Stream audio links or play local tracks with a live beat, voice, and spectrum visualizer.</p><span class="module-link">Open →</span></button>
       <button type="button" class="card module-card" data-go="downloader"><span class="module-icon" data-icon="download"></span><span class="eyebrow">Media Downloader</span><strong>Downloader</strong><p>Inspect a URL, pick format and quality, and watch live queue progress.</p><span class="module-link">Open →</span></button>
       <button type="button" class="card module-card" data-go="library"><span class="module-icon" data-icon="grid"></span><span class="eyebrow">Frame</span><strong>Library</strong><p>Local and downloaded videos in one place, with favorites and resume.</p><span class="module-link">Open →</span></button>
     </div>
@@ -228,6 +232,84 @@
     <div id="recent" class="recent-grid"></div>
   </section>
 
+  <!-- ============ VIEW 1B: MUSIC (Audio + Live Visualizer) ============ -->
+  <section class="view music-shell" id="view-music" hidden>
+    <form id="musicForm" class="url-row dl-url-row" aria-label="Stream music from URL">
+      <div class="url-input-wrap">
+        <span data-icon="link" style="color:var(--muted)"></span>
+        <input id="musicUrl" type="text" inputmode="url" placeholder="Paste an audio link or stream URL…" autocomplete="off" spellcheck="false" required>
+      </div>
+      <div class="url-actions">
+        <button type="button" class="button secondary" id="mFiles"><span data-icon="music"></span><span class="desktop-only">Files</span></button>
+        <button type="button" class="button secondary" id="mDemo">Demo beat</button>
+        <button class="button primary" type="submit"><span data-icon="play"></span><span>Stream</span></button>
+      </div>
+    </form>
+    <input type="file" id="musicFile" accept="audio/*" multiple hidden>
+
+    <div class="music-card">
+      <div class="stage" id="stage">
+        <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="segmented viz-modes" id="vizModes" role="group" aria-label="Visualizer style">
+          <button class="seg-btn active" data-viz="bars" type="button">Bars</button>
+          <button class="seg-btn" data-viz="wave" type="button">Wave</button>
+          <button class="seg-btn" data-viz="orb" type="button">Orb</button>
+        </div>
+        <div class="stage-info">
+          <div class="disc-wrap"><div class="disc" data-icon="music"></div></div>
+          <div class="stage-copy">
+            <span class="eyebrow" id="mLabel">Ready</span>
+            <h2 id="mTitle">Nothing playing</h2>
+            <span class="muted" id="mArtist">Pick a track below, add files, or press Demo beat</span>
+          </div>
+        </div>
+      </div>
+      <div class="meters" aria-label="Live levels">
+        <div><span class="eyebrow">Beat · Bass</span><div class="bar" id="mBass"><i></i></div></div>
+        <div><span class="eyebrow">Voice · Mids</span><div class="bar" id="mVoice"><i></i></div></div>
+        <div><span class="eyebrow">Treble · Air</span><div class="bar" id="mTreble"><i></i></div></div>
+        <span class="beat-dot" id="beatDot">BEAT</span>
+      </div>
+      <div class="deck music-deck">
+        <div class="timeline"><span id="mElapsed">0:00</span><input id="mSeek" class="range" type="range" min="0" max="1000" value="0" aria-label="Seek audio"><span id="mDuration">0:00</span></div>
+        <div class="controls">
+          <div class="transport">
+            <button type="button" id="mShuffle" class="icon-button" data-icon="shuffle" aria-pressed="false" aria-label="Shuffle" title="Shuffle"></button>
+            <button type="button" id="mPrev" class="icon-button" data-icon="prev" aria-label="Previous track" title="Previous"></button>
+            <button type="button" id="mPlay" class="icon-button play-button" data-icon="play" aria-label="Play or pause" title="Play / Pause (Space)"></button>
+            <button type="button" id="mNext" class="icon-button" data-icon="next" aria-label="Next track" title="Next"></button>
+            <button type="button" id="mRepeat" class="icon-button" data-icon="repeat" aria-pressed="false" aria-label="Repeat: off" title="Repeat: off"></button>
+          </div>
+          <div class="view-controls">
+            <div class="volume-group"><button type="button" id="mMute" class="icon-button" data-icon="volume" aria-label="Mute" title="Mute (M)"></button><input id="mVol" class="range" type="range" min="0" max="1" step="0.05" value="0.8" aria-label="Music volume" style="--fill:80%"></div>
+            <select id="mSpeed" aria-label="Playback speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="music-playlists-bar">
+      <div class="music-pl-chips" id="mPlaylists"></div>
+      <div class="music-pl-actions">
+        <button type="button" class="button secondary small" id="mNewPlaylist">+ New playlist</button>
+      </div>
+    </div>
+
+    <div class="section-heading">
+      <h2>Up next <span class="muted" id="mTrackTotal" style="font-size:13px;font-family:var(--sans);font-weight:400"></span></h2>
+      <div class="music-filter-bar">
+        <input id="mSearch" class="text-input music-search" type="search" placeholder="Filter tracks…" aria-label="Filter music tracks">
+        <div class="segmented seg-sm" id="mSrc" role="group" aria-label="Music source">
+          <button class="seg-btn active" data-msrc="all" type="button">All</button>
+          <button class="seg-btn" data-msrc="local" type="button">Local</button>
+          <button class="seg-btn" data-msrc="stream" type="button">Streams</button>
+          <button class="seg-btn" data-msrc="favorites" type="button">Favorites</button>
+        </div>
+      </div>
+    </div>
+    <div id="trackList" class="track-list"></div>
+  </section>
+
   <!-- ============ VIEW 2: DOWNLOADER (media-downloader) ============ -->
   <section class="view" id="view-downloader" hidden>
     <div class="card composer">
@@ -316,10 +398,12 @@
       <label class="setting"><span>Ambient lighting<small>Soft colored glow behind the UI</small></span><input class="switch" type="checkbox" id="optAmbient" checked></label>
       <label class="setting"><span>Ambient intensity</span><div class="range-control"><input class="range" type="range" id="optStrength" min="0.1" max="1" step="0.05" value="0.65"><span class="range-val" id="optStrengthVal">65%</span></div></label>
       <label class="setting"><span>Glass interface<small>Translucent panels, soft blur</small></span><input class="switch" type="checkbox" id="optGlass" checked></label>
+      <label class="setting"><span>Audio visualizer<small>Live beat, voice &amp; spectrum canvas in Music</small></span><input class="switch" type="checkbox" id="optViz" checked></label>
     </div>
     <div class="card sec" id="sec-storage"><h3>Storage</h3>
       <div class="setting setting-stack"><span>Library folder<small>Your original videos stay here</small></span><input class="text-input" id="libFolder" value="D:/Videos" spellcheck="false"></div>
       <div class="setting setting-stack"><span>Download folder<small>Shown in Library as “Downloaded”</small></span><input class="text-input" id="dlFolder" value="D:/Downloads/MediaHub" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Music folder<small>Scanned for local audio tracks (MP3, FLAC, M4A, Opus, WAV)</small></span><input class="text-input" id="musicFolder" value="D:/Music" spellcheck="false"></div>
       <div class="setting setting-stack"><span class="muted">Paths are checked on the server (absolute, readable, not a symlink).</span><button class="button primary small" id="saveStorage">Save folders</button></div>
     </div>
     <div class="card sec" id="sec-network"><h3>Network &amp; LAN</h3>
@@ -371,6 +455,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=22"></script>
+<script src="./js/app.js?v=23"></script>
 </body>
 </html>

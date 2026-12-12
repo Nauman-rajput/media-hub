@@ -87,6 +87,36 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
     child.on('error', done);
   }
 
+  function streamAudioFfmpeg(req, res, { audioUrl, startSec = 0, isHls = false, isLive = false, headers = {} }) {
+    const tools = toolManager.getPaths();
+    if (!tools.ffmpeg) return json(res, 503, { error: 'FFmpeg not available.' });
+    if (!jobLimiter.acquireStream()) return json(res, 429, { error: 'Max concurrent streams reached.' });
+
+    const hb = remoteStream.buildFfmpegHeaders(headers);
+    const args = ['-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'http,https,tcp,tls,crypto'];
+    if (hb) args.push('-headers', hb);
+    if (!isHls) args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-reconnect_delay_max', '5');
+    if (startSec > 0 && !isLive) args.push('-ss', String(startSec));
+    args.push('-i', audioUrl, '-vn', '-sn', '-c:a', 'libmp3lame', '-b:a', '192k', '-ac', '2', '-f', 'mp3', 'pipe:1');
+
+    log(`[FFMPEG] Audio stream t=${startSec}s`);
+    res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+    const child = spawn(tools.ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.pipe(res);
+
+    let released = false;
+    const done = () => {
+      if (!released) {
+        released = true;
+        jobLimiter.releaseStream();
+      }
+      try { child.kill('SIGKILL'); } catch {}
+    };
+    res.on('close', () => { if (!res.writableEnded) done(); });
+    child.on('close', done);
+    child.on('error', done);
+  }
+
   async function handle(req, res, u, ctx) {
     const pathname = u.pathname;
     const method = req.method || 'GET';
@@ -97,8 +127,9 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
       }
       const body = await readJsonBody(req);
       const rawUrl = String(body.url || '').trim();
+      const audioOnly = Boolean(body.audioOnly);
       const { parsed } = await assertSafeUrl(rawUrl);
-      log(`[STREAM] Resolving ${parsed.hostname}...`);
+      log(`[STREAM] Resolving ${parsed.hostname}${audioOnly ? ' (audio)' : ''}...`);
 
       const tools = toolManager.getPaths();
       const resolved = await remoteStream.resolveRemoteMedia(rawUrl, {
@@ -110,30 +141,37 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
       let directTarget = resolved.directUrl || resolved.url || null;
       if (resolved.mode === 'extractor') {
         picked = remoteStream.selectRemoteStreams(resolved, '720');
-        directTarget = picked.videoUrl || picked.directUrl || directTarget;
+        directTarget = (audioOnly && picked.audioUrl) ? picked.audioUrl : (picked.videoUrl || picked.directUrl || directTarget);
       }
       if (!directTarget) {
-        throw new Error('No playable video stream was found at this URL.');
+        throw new Error('No playable stream was found at this URL.');
       }
       await assertSafeUrl(directTarget);
       if (picked?.audioUrl) await assertSafeUrl(picked.audioUrl);
 
-      const id = saveSession({ ...resolved, picked, directTarget });
-      const isDirectPlayable = resolved.mode === 'direct' || (picked && !picked.audioUrl && !picked.isHls && (picked.ext === 'mp4' || picked.ext === 'webm'));
-      log(`[STREAM] Resolved "${resolved.title}" (${resolved.mode}, ${isDirectPlayable ? 'direct' : 'ffmpeg'})`);
+      const id = saveSession({ ...resolved, picked, directTarget, audioOnly });
+      const isDirectAudio = audioOnly && (resolved.mode === 'direct' || (picked && !picked.isHls && ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac', 'webm'].includes(String(picked.ext || '').toLowerCase())));
+      const isDirectPlayable = audioOnly
+        ? isDirectAudio
+        : (resolved.mode === 'direct' || (picked && !picked.audioUrl && !picked.isHls && (picked.ext === 'mp4' || picked.ext === 'webm')));
+      log(`[STREAM] Resolved "${resolved.title}" (${resolved.mode}, ${audioOnly ? 'audio' : (isDirectPlayable ? 'direct' : 'ffmpeg')})`);
 
       return json(res, 200, {
         id,
-        title: resolved.title || resolved.host || 'Online stream',
+        title: resolved.title || resolved.host || (audioOnly ? 'Online audio stream' : 'Online stream'),
+        artist: resolved.uploader || resolved.host || 'Online stream',
         mode: resolved.mode,
+        audioOnly,
         directPlayable: Boolean(isDirectPlayable),
         isLive: Boolean(resolved.isLive),
         width: Number(resolved.width) || 0,
         height: Number(resolved.height) || 0,
         duration: resolved.duration || 0,
-        codec: resolved.codec || (isDirectPlayable ? 'MP4' : 'FFmpeg'),
-        streamUrl: isDirectPlayable ? `/api/bridge/media/${id}` : `/api/bridge/stream/${id}?q=720`,
-        compatUrl: `/api/bridge/stream/${id}?q=720`,
+        codec: resolved.codec || (audioOnly ? 'AUDIO' : (isDirectPlayable ? 'MP4' : 'FFmpeg')),
+        streamUrl: audioOnly
+          ? (isDirectAudio ? `/api/bridge/media/${id}` : `/api/bridge/stream/${id}?audio=1`)
+          : (isDirectPlayable ? `/api/bridge/media/${id}` : `/api/bridge/stream/${id}?q=720`),
+        compatUrl: audioOnly ? `/api/bridge/stream/${id}?audio=1` : `/api/bridge/stream/${id}?q=720`,
       });
     }
 
@@ -215,6 +253,7 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
     if (method === 'GET' && streamMatch) {
       const sess = sessions.get(streamMatch[1]);
       if (!sess) return json(res, 404, { error: 'Stream session expired.' });
+      const wantAudio = u.searchParams.get('audio') === '1' || Boolean(sess.audioOnly);
       const q = String(u.searchParams.get('q') || '720').toLowerCase();
       const startSec = Math.max(0, Math.floor(Number(u.searchParams.get('t')) || 0));
 
@@ -223,6 +262,18 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
       let headers = sess.picked?.headers || sess.headers || {};
       let isHls = sess.mode === 'hls' || Boolean(sess.picked?.isHls);
       let vcodec = sess.picked?.vcodec || sess.codec || '';
+
+      if (wantAudio) {
+        const target = audioUrl || videoUrl;
+        await assertSafeUrl(target);
+        return streamAudioFfmpeg(req, res, {
+          audioUrl: target,
+          startSec,
+          isHls,
+          isLive: Boolean(sess.isLive),
+          headers,
+        });
+      }
 
       if (sess.mode === 'extractor') {
         const chosen = remoteStream.selectRemoteStreams(sess, q === 'original' ? 'original' : q);

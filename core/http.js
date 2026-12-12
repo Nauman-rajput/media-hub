@@ -24,8 +24,10 @@ const MIME = {
   '.avi': 'video/x-msvideo',
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
   '.flac': 'audio/flac',
   '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
   '.opus': 'audio/opus',
   '.vtt': 'text/vtt; charset=utf-8',
 };
