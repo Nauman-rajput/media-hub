@@ -22,6 +22,7 @@
 
 - [Introduction](#introduction)
 - [Features](#features)
+- [Standalone Projects (Install Separately)](#standalone-projects-install-separately)
 - [Windows (`.bat`) & Linux (`.sh`) Scripts Guide](#windows-bat--linux-sh-scripts-guide)
 - [Quick Start](#quick-start)
 - [Architecture & Project Structure](#architecture--project-structure)
@@ -88,6 +89,20 @@ Instead of juggling separate command-line downloaders, heavy desktop media serve
 
 ### 7. Dual-Boot Windows & Linux Compatibility
 - **Automatic Path Translation:** If you dual-boot Windows and Linux using a shared media drive, `core/config.js` automatically adapts Windows drive paths (`D:\...`) and Linux mount paths (`/run/media/...`) so the same `config.json` keeps working on both OSes.
+
+---
+
+## Standalone Projects (Install Separately)
+
+**Media Hub** unifies three independent zero-dependency projects into a single platform. If you only need **one specific tool** instead of the complete all-in-one hub, you can install and run any of the standalone repositories separately:
+
+| Project | Best For | Short Introduction | Links |
+| ------- | -------- | ------------------ | ----- |
+| **[FRAME — Local Video Player](https://github.com/Nauman-rajput/frame-player)** | Local video library & cinema playback | A minimal, zero-dependency local cinema video player with theater UI, ambient lighting, cached FFmpeg thumbnails, resume tracking, `.srt`/`.vtt` subtitles, screenshots, and PIN-protected home Wi-Fi LAN streaming — also supports zero-install **Browser Local Mode**. | [GitHub Repo](https://github.com/Nauman-rajput/frame-player) · [Live Demo](https://nauman-rajput.github.io/frame-player/) |
+| **[Media Bridge](https://github.com/Nauman-rajput/Media-Bridge)** | Online streaming & direct video links | A lightweight, self-hosted streaming player for YouTube/open video pages, HLS/M3U8 streams, direct video URLs, and local files — featuring adaptive quality selection, FFmpeg stream compatibility, subtitles, Picture-in-Picture, and frame screenshots. | [GitHub Repo](https://github.com/Nauman-rajput/Media-Bridge) · [Live Demo](https://nauman-rajput.github.io/Media-Bridge/) |
+| **[Media Downloader](https://github.com/Nauman-rajput/media-downloader)** | Video & audio downloading (`yt-dlp`) | A standalone, zero-dependency Node.js web UI for `yt-dlp` and `FFmpeg` with pre-download format/quality inspection (`2160p`–`144p`, playlists, subtitles), merged video (`MKV`/`MP4`/`WebM`) or audio extraction (`MP3`/`M4A`/`Opus`/`FLAC`/`WAV`), concurrent queue, and live SSE progress logs. | [GitHub Repo](https://github.com/Nauman-rajput/media-downloader) |
+
+> **Tip:** Want all three together in one unified interface with shared MSE ABR streaming, automatic tab pausing, a disposable LAN PIN, and an offline app shell? Stick with **Media Hub** right here.
 
 ---
 
