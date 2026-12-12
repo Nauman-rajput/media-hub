@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" width="920" height="260" role="img" aria-label="Media Hub Segmented MSE ABR Timeline">
+  <defs>
+    <linearGradient id="panel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d121d"/>
+      <stop offset="100%" stop-color="#141c2c"/>
+    </linearGradient>
+    <linearGradient id="goldFill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e5a958"/>
+      <stop offset="100%" stop-color="#f5cf93"/>
+    </linearGradient>
+    <linearGradient id="blueFill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="greenFill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="912" height="252" rx="16" fill="url(#panel)" stroke="#263147" stroke-width="1.4"/>
+
+  <!-- Header -->
+  <text x="28" y="36" fill="#edb877" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="1.4">ADAPTIVE BITRATE ENGINE · MSE + 2s ALIGNED fMP4 SEGMENTS</text>
+  <text x="28" y="60" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="19" font-weight="700">Seamless Quality Switching Without Playback Restart</text>
+
+  <!-- Formula pill -->
+  <rect x="676" y="22" width="216" height="36" rx="10" fill="#1a2438" stroke="#334155" stroke-width="1"/>
+  <text x="784" y="45" text-anchor="middle" fill="#f5cf93" font-family="Consolas, monospace" font-size="14" font-weight="700">dB / dt = C / R − 1</text>
+
+  <!-- Segment track label -->
+  <text x="28" y="96" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">ALIGNED 2-SECOND fMP4 CHUNKS APPENDED INTO MSE SOURCEBUFFER</text>
+
+  <!-- Segments -->
+  <g font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="12" font-weight="700" text-anchor="middle">
+    <!-- Seg 0-2: 480p -->
+    <rect x="28" y="108" width="114" height="44" rx="8" fill="#1e293b" stroke="#475569"/>
+    <text x="85" y="128" fill="#cbd5e1">Seg #1 (0–2s)</text>
+    <text x="85" y="144" fill="#94a3b8" font-size="10.5">480p · Played</text>
+
+    <rect x="150" y="108" width="114" height="44" rx="8" fill="#1e293b" stroke="#475569"/>
+    <text x="207" y="128" fill="#cbd5e1">Seg #2 (2–4s)</text>
+    <text x="207" y="144" fill="#94a3b8" font-size="10.5">480p · Played</text>
+
+    <rect x="272" y="108" width="114" height="44" rx="8" fill="#2b2419" stroke="#edb877" stroke-width="1.6"/>
+    <text x="329" y="128" fill="#f8fafc">Seg #3 (4–6s)</text>
+    <text x="329" y="144" fill="#edb877" font-size="10.5">480p · Playing</text>
+
+    <!-- Quality Switch Arrow -->
+    <rect x="394" y="108" width="114" height="44" rx="8" fill="#0f293d" stroke="#38bdf8" stroke-width="1.6"/>
+    <text x="451" y="128" fill="#e0f2fe">Seg #4 (6–8s)</text>
+    <text x="451" y="144" fill="#38bdf8" font-size="10.5">720p · Buffered</text>
+
+    <rect x="516" y="108" width="114" height="44" rx="8" fill="#0f293d" stroke="#38bdf8" stroke-width="1.6"/>
+    <text x="573" y="128" fill="#e0f2fe">Seg #5 (8–10s)</text>
+    <text x="573" y="144" fill="#38bdf8" font-size="10.5">720p · Buffered</text>
+
+    <rect x="638" y="108" width="114" height="44" rx="8" fill="#0d2b24" stroke="#34d399" stroke-width="1.6"/>
+    <text x="695" y="128" fill="#d1fae5">Seg #6 (10–12s)</text>
+    <text x="695" y="144" fill="#34d399" font-size="10.5">1080p · Buffered</text>
+
+    <rect x="760" y="108" width="132" height="44" rx="8" fill="#131a29" stroke="#334155" stroke-dasharray="5 4"/>
+    <text x="826" y="128" fill="#94a3b8">Seg #7 (12–14s)</text>
+    <text x="826" y="144" fill="#64748b" font-size="10.5">1080p · Next Fetch</text>
+  </g>
+
+  <!-- Playhead & Buffered Seek Bar -->
+  <text x="28" y="182" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">PLAYER SEEK BAR (~10s FORWARD BUFFER TARGET)</text>
+  <rect x="28" y="194" width="864" height="10" rx="5" fill="#1e293b"/>
+  <!-- Buffered track -->
+  <rect x="28" y="194" width="724" height="10" rx="5" fill="#475569"/>
+  <!-- Played track -->
+  <rect x="28" y="194" width="301" height="10" rx="5" fill="url(#goldFill)"/>
+  <!-- Playhead knob -->
+  <circle cx="329" cy="199" r="8" fill="#f5cf93" stroke="#0f1420" stroke-width="2.5"/>
+
+  <!-- Legend -->
+  <g font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" fill="#cbd5e1">
+    <circle cx="36" cy="232" r="5" fill="#edb877"/>
+    <text x="48" y="236">Played Position</text>
+
+    <circle cx="172" cy="232" r="5" fill="#64748b"/>
+    <text x="184" y="236">Buffered Ahead (~10s)</text>
+
+    <circle cx="348" cy="232" r="5" fill="#38bdf8"/>
+    <text x="360" y="236">Seamless Step-Up (720p)</text>
+
+    <circle cx="536" cy="232" r="5" fill="#34d399"/>
+    <text x="548" y="236">High-Bitrate Ready (1080p)</text>
+
+    <text x="892" y="236" text-anchor="end" fill="#94a3b8">C &gt; R → Buffer grows · C &lt; R → Auto step-down</text>
+  </g>
+</svg>
