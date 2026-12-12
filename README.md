@@ -291,7 +291,7 @@ media-hub/
 │   └── library/              # Local video scanner, FFmpeg thumbnail cache, resume & favorites
 ├── public/
 │   ├── index.html            # Single-page app shell, splash overlay, offline view & modals
-│   ├── css/style.css         # Responsive cinema Dark/Light theme styles
+│   ├── css/app.css           # Responsive cinema Dark/Light theme styles
 │   ├── js/app.js             # Vanilla JS UI controller, MSE ABR player, SSE & offline handler
 │   ├── sw.js                 # Service Worker caching the app shell & offline error view
 │   └── favicon.svg           # Custom golden Media Hub brand logo

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=20">
+<link rel="stylesheet" href="./css/app.css?v=21">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -110,8 +110,23 @@
   <!-- ============ VIEW 0: OVERVIEW ============ -->
   <section class="view" id="view-overview" hidden>
     <div class="card hero-banner">
-      <div class="hero-copy"><span class="eyebrow">Your media, one place</span><h2>Welcome back<span aria-hidden="true">.</span></h2><p class="muted">Stream any link, download from supported sites, and browse your local collection — one app, one PIN.</p></div>
-      <div class="hero-mark" data-icon="film" aria-hidden="true"></div>
+      <div class="hero-ambient" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <span class="hero-eyebrow"><span class="hero-live-dot" aria-hidden="true"></span>Your media, one place</span>
+        <h2>Welcome back<span aria-hidden="true">.</span></h2>
+        <p class="muted">Stream any link, download from supported sites, and browse your local collection — one app, one PIN.</p>
+        <div class="hero-actions">
+          <button type="button" class="button primary small" data-go="player"><span data-icon="play"></span><span>Stream link</span></button>
+          <button type="button" class="button small" data-go="library"><span data-icon="grid"></span><span>Open library</span></button>
+          <button type="button" class="button small" data-go="downloader"><span data-icon="download"></span><span>Download</span></button>
+        </div>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <span class="hero-orbit hero-orbit-outer"></span>
+        <span class="hero-orbit hero-orbit-inner"></span>
+        <div class="hero-mark" data-icon="film"></div>
+        <div class="hero-eq"><span></span><span></span><span></span><span></span><span></span></div>
+      </div>
     </div>
     <div class="stats-grid">
       <button type="button" class="card stat-card" data-go="player"><span class="eyebrow">Active streams</span><strong id="ovStreams">0</strong><span class="muted">Playing now</span></button>
@@ -356,6 +371,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=20"></script></script></script></script>
+<script src="./js/app.js?v=21"></script>
 </body>
 </html>
