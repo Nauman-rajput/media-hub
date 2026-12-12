@@ -299,6 +299,12 @@ function createApp(options = {}) {
           lanAccess: config.lanAccess,
           lanUrls: getLanAddresses().map(ip => `http://${ip}:${config.port}`),
           lanDevices: auth.listDevices(),
+          folders: {
+            libraryFolder: config.libraryFolder,
+            downloadFolder: config.downloadFolder,
+            musicFolder: config.musicFolder,
+            audioDownloadFolder: config.audioDownloadFolder,
+          },
           ...(returnedPin ? { lanPin: returnedPin } : {}),
         });
       }

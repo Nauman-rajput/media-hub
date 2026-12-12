@@ -1794,7 +1794,13 @@ $('#saveStorage').addEventListener('click', async () => {
     if (mf) payload.musicFolder = mf;
     const adf = $('#audioDlFolder')?.value.trim();
     if (adf) payload.audioDownloadFolder = adf;
-    await API.saveSettings(payload);
+    const res = await API.saveSettings(payload);
+    if (res?.folders) {
+      $('#libFolder').value = res.folders.libraryFolder || '';
+      $('#dlFolder').value = res.folders.downloadFolder || '';
+      if ($('#musicFolder')) $('#musicFolder').value = res.folders.musicFolder || '';
+      if ($('#audioDlFolder')) $('#audioDlFolder').value = res.folders.audioDownloadFolder || '';
+    }
     toast('Folders saved');
     await Promise.all([loadLibrary(), loadMusicLibrary(true)]);
     renderAudit();
