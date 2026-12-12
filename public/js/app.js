@@ -461,6 +461,13 @@ function isPipedStream() {
   return Boolean(video.src && (video.src.includes('/api/bridge/stream/') || video.src.includes('/api/lib/stream/')));
 }
 
+let loopEnabled = false;
+function syncNativeLoop() {
+  // Keep native video.loop disabled for MSE ABR and piped streams so `ended` always fires cleanly
+  // and our loop handler can restart seamlessly even if early MSE segments were evicted.
+  video.loop = loopEnabled && !abrState && !isAbrMode() && !isPipedStream();
+}
+
 function teardownAbr() {
   if (!abrState) return;
   abrState.aborted = true;
@@ -799,6 +806,7 @@ function startAbrPlayback(at = 0, autoplay = true) {
   }, { once: true });
 
   video.src = objectUrl;
+  syncNativeLoop();
   video.playbackRate = +$('#speed').value || 1;
   if (autoplay) video.play().catch(() => {});
   showControlsTemporarily();
@@ -938,6 +946,7 @@ function loadVideo(src, title, label, codec, resumeSec = 0, autoplay = true) {
   $('#elapsed').textContent = fmt(activeMedia?.offsetSec || resumeSec || 0);
   $('#duration').textContent = fmt(activeMedia?.knownDuration || 0);
   video.src = src;
+  syncNativeLoop();
   video.playbackRate = +$('#speed').value || 1;
   nowPlaying(title, label, codec);
   if (autoplay) video.play().catch(() => {});
@@ -1152,6 +1161,7 @@ video.addEventListener('play', () => {
 });
 video.addEventListener('pause', () => {
   $('#playBtn').innerHTML = icon('play');
+  if ($('#busyText').textContent === 'Buffering…') setBusy(false);
   theater.classList.remove('controls-hidden');
   clearTimeout(hideControlsTimer);
 });
@@ -1228,6 +1238,26 @@ video.addEventListener('timeupdate', () => {
   }
 });
 video.addEventListener('ended', () => {
+  if (loopEnabled) {
+    $('#replayOverlay').hidden = true;
+    if (activeMedia && abrState && isAbrMode()) {
+      const startBuf = bufferedRangeAt(0.1);
+      if (startBuf && startBuf[0] <= 0.25 && startBuf[1] >= 1.0) {
+        video.currentTime = startBuf[0];
+        video.play().catch(() => {});
+      } else {
+        startAbrPlayback(0, true);
+      }
+      return;
+    }
+    if (activeMedia && (isPipedStream() || (activeMedia.offsetSec || 0) > 0)) {
+      startMediaPlayback(0, true);
+      return;
+    }
+    video.currentTime = 0;
+    video.play().catch(() => {});
+    return;
+  }
   if (activeMedia?.type === 'lib' && $('#optAuto').checked && videos.length > 1) {
     const idx = videos.findIndex(v => v.id === activeMedia.id);
     if (idx >= 0 && idx + 1 < videos.length) {
@@ -1307,7 +1337,13 @@ $('#muteBtn').addEventListener('click', () => {
   video.muted = !video.muted;
   syncMuteUI();
 });
-$('#loopBtn').addEventListener('click', e => { video.loop = !video.loop; e.currentTarget.setAttribute('aria-pressed', video.loop); e.currentTarget.classList.toggle('on', video.loop); });
+$('#loopBtn').addEventListener('click', e => {
+  loopEnabled = !loopEnabled;
+  syncNativeLoop();
+  e.currentTarget.setAttribute('aria-pressed', loopEnabled);
+  e.currentTarget.classList.toggle('on', loopEnabled);
+  toast(loopEnabled ? 'Loop enabled' : 'Loop disabled');
+});
 $('#speed').addEventListener('change', e => { video.playbackRate = +e.target.value; });
 $('#pipBtn').addEventListener('click', () => {
   document.pictureInPictureEnabled

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=21">
+<link rel="stylesheet" href="./css/app.css?v=22">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -178,7 +178,7 @@
           <p>Direct MP4/WebM/MKV, HLS/M3U8 and YouTube links. Use <b>File</b> to play a local video right now.</p>
         </div>
 
-        <div class="loading-overlay" id="busy" hidden><span class="ring"></span><span id="busyText">Preparing stream…</span></div>
+        <div class="loading-overlay" id="busy" hidden><div class="busy-pill"><span class="ring"></span><span id="busyText">Preparing stream…</span></div></div>
         <div class="quality-notice" id="qualityNotice" role="status" aria-live="polite" hidden></div>
 
         <div class="replay-overlay" id="replayOverlay" hidden>
@@ -371,6 +371,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=21"></script>
+<script src="./js/app.js?v=22"></script>
 </body>
 </html>
