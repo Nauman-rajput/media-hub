@@ -1625,13 +1625,24 @@ async function loadLibrary() {
   } catch {}
 }
 
+let libKind = 'all';
+
+function setLibraryKind(kind) {
+  libKind = ['all', 'videos', 'audios'].includes(kind) ? kind : 'all';
+  $$('#libKindSeg .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.kind === libKind));
+  renderLibrary();
+}
+
 function renderLibrary() {
   const q = query.trim().toLowerCase();
-  const list = videos.filter(v =>
+  const showVideos = libKind === 'all' || libKind === 'videos';
+  const showAudios = libKind === 'all' || libKind === 'audios';
+
+  const list = showVideos ? videos.filter(v =>
     v.title.toLowerCase().includes(q) &&
     (src === 'all' || v.source === src) &&
     (filter === 'all' || (filter === 'favorites' && v.favorite) || (filter === 'progress' && v.progress > 0))
-  );
+  ) : [];
   if (libSort === 'title') {
     list.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
   } else if (libSort === 'size') {
@@ -1662,8 +1673,17 @@ function renderLibrary() {
     </article>`;
   }).join('');
   $('#count').textContent = list.length + ' video' + (list.length === 1 ? '' : 's');
-  $('#empty').hidden = list.length > 0;
-  $('#libCount').textContent = videos.length;
+
+  const visibleAudioCount = showAudios ? renderMusicTracks() : 0;
+  if ($('#libVideosSection')) {
+    $('#libVideosSection').hidden = !showVideos || (libKind === 'all' && list.length === 0 && visibleAudioCount > 0);
+  }
+  if ($('#libAudiosSection')) {
+    $('#libAudiosSection').hidden = !showAudios || (libKind === 'all' && M.libraryTracks.length === 0);
+  }
+  const totalShown = list.length + visibleAudioCount;
+  $('#empty').hidden = totalShown > 0;
+  $('#libCount').textContent = videos.length + M.libraryTracks.length;
 }
 
 // CSP-safe delegated thumbnail error fallback (no inline onerror handler)
@@ -1699,6 +1719,11 @@ $('#grid').addEventListener('click', async e => {
   }
 });
 
+$('#libKindSeg')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-kind]');
+  if (!b) return;
+  setLibraryKind(b.dataset.kind);
+});
 $('#srcSeg').addEventListener('click', e => {
   const b = e.target.closest('[data-src]');
   if (!b) return;
@@ -1734,17 +1759,21 @@ $('#chips').addEventListener('click', e => {
 $('#libSort').addEventListener('change', e => { libSort = e.target.value; renderLibrary(); });
 $('#resetLibFilters').addEventListener('click', () => {
   query = '';
+  libKind = 'all';
   src = 'all';
   filter = 'all';
   libSort = 'newest';
+  M.activePlaylistId = null;
   $('#search').value = '';
   $('#libSort').value = 'newest';
+  $$('#libKindSeg .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.kind === 'all'));
   $$('#srcSeg .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.src === 'all'));
   $$('#chips .chip').forEach(x => {
     const on = x.dataset.filter === 'all';
     x.classList.toggle('active', on);
     x.setAttribute('aria-pressed', String(on));
   });
+  renderMusicPlaylists();
   renderLibrary();
 });
 addEventListener('keydown', e => {
@@ -1877,7 +1906,7 @@ function renderOverview() {
   const activeStream = (video.getAttribute('src') && !video.paused) ? 1 : (statusCache?.activeStreams || 0);
   $('#ovStreams').textContent = activeStream;
   $('#ovDl').textContent = runningDl;
-  $('#ovLib').textContent = videos.length;
+  $('#ovLib').textContent = videos.length + M.libraryTracks.length;
   $('#ovRecent').innerHTML = recent.length
     ? recent.slice(0, 4).map((r, i) => `<button type="button" class="recent-row" data-recent="${i}" title="${esc(r.title)}">
         <span class="recent-badge" style="--h:${(i * 61) % 360}">${icon('play')}</span>
@@ -2067,17 +2096,17 @@ $('#pinCopy').addEventListener('click', async () => {
 /* ---------- 8) Music Module: Persistent Audio + Web Audio Visualizer (Bars / Wave / Orb) ---------- */
 const M = {
   queue: [],
+  libraryTracks: [],
   i: -1,
   mode: 'idle',
   playing: false,
   shuffle: false,
   repeat: 'off',
-  src: 'all',
-  query: '',
   favorites: new Set(),
   playlists: [],
   activePlaylistId: null,
 };
+let musicRecent = store.get('musicRecent', []);
 const musicAudio = new Audio();
 musicAudio.preload = 'auto';
 musicAudio.crossOrigin = 'anonymous';
@@ -2562,7 +2591,7 @@ $('#mPlaylists')?.addEventListener('click', async e => {
       M.playlists = res.playlists || [];
       if (M.activePlaylistId === del.dataset.plDel) M.activePlaylistId = null;
       renderMusicPlaylists();
-      renderMusicTracks();
+      renderLibrary();
       toast('Playlist deleted (audio files untouched)');
     } catch (err) { toast(err.message); }
     return;
@@ -2572,7 +2601,7 @@ $('#mPlaylists')?.addEventListener('click', async e => {
   M.activePlaylistId = sel.dataset.plSelect ?? sel.dataset.pl ?? '';
   if (!M.activePlaylistId) M.activePlaylistId = null;
   renderMusicPlaylists();
-  renderMusicTracks();
+  renderLibrary();
 });
 
 function togglePlaylistForm(show) {
@@ -2604,52 +2633,96 @@ $('#mPlaylistForm')?.addEventListener('submit', async e => {
     M.activePlaylistId = res.playlist?.id || null;
     togglePlaylistForm(false);
     renderMusicPlaylists();
-    renderMusicTracks();
+    renderLibrary();
     toast(`Playlist "${name}" created`);
   } catch (err) { toast(err.message); }
 });
 
+function renderMusicRecent() {
+  const box = $('#mRecent');
+  if (!box) return;
+  if ($('#clearMusicRecent')) $('#clearMusicRecent').disabled = musicRecent.length === 0;
+  box.innerHTML = musicRecent.length
+    ? musicRecent.map((r, i) => `<button type="button" class="recent-card" data-mrec="${i}" title="${esc(r.title)}">
+        <span class="recent-badge" style="--h:${(i * 67 + 28) % 360}">${icon('music')}</span>
+        <span class="recent-copy"><b>${esc(r.title)}</b><span class="muted">${esc(r.artist || r.host || 'Online audio')}${r.duration ? ' · ' + fmt(r.duration) : ''}</span></span>
+      </button>`).join('')
+    : '<p class="muted">Audio streams you play will appear here. Local audio files live in <b>Library → Audios</b>.</p>';
+  $$('[data-mrec]', box).forEach(p => p.addEventListener('click', () => {
+    const item = musicRecent[+p.dataset.mrec];
+    if (!item?.url) return;
+    $('#musicUrl').value = item.url;
+    $('#musicForm')?.requestSubmit();
+  }));
+}
+
+$('#clearMusicRecent')?.addEventListener('click', () => {
+  musicRecent = [];
+  store.set('musicRecent', musicRecent);
+  renderMusicRecent();
+});
+
+$('#openLibAudios')?.addEventListener('click', () => {
+  setLibraryKind('audios');
+  location.hash = '#library';
+});
+
 function renderMusicTracks() {
   const box = $('#trackList');
-  if (!box) return;
-  if ($('#musicCount')) $('#musicCount').textContent = M.queue.length;
+  if (!box) return 0;
   const activePl = M.activePlaylistId ? M.playlists.find(p => p.id === M.activePlaylistId) : null;
   const plSet = activePl ? new Set(activePl.trackIds) : null;
-  const q = M.query.trim().toLowerCase();
+  const q = query.trim().toLowerCase();
+  const playingId = curMusicTrack()?.id || null;
 
-  const list = M.queue
-    .map((t, i) => ({ t, i }))
-    .filter(({ t }) => {
+  const list = M.libraryTracks
+    .filter(t => {
       if (plSet && !plSet.has(t.id)) return false;
-      if (M.src === 'local' && t.source !== 'local' && t.source !== 'downloaded') return false;
-      if (M.src === 'stream' && t.source !== 'stream') return false;
-      if (M.src === 'favorites' && !M.favorites.has(t.id)) return false;
+      if (src !== 'all' && t.source !== src) return false;
+      if (filter === 'favorites' && !M.favorites.has(t.id)) return false;
+      if (filter === 'progress' && !(t.position > 0)) return false;
       if (q && !`${t.title} ${t.artist} ${t.album || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
-  if ($('#mTrackTotal')) $('#mTrackTotal').textContent = list.length ? `· ${list.length} track${list.length === 1 ? '' : 's'}` : '';
+  if (libSort === 'title') {
+    list.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+  } else if (libSort === 'size') {
+    list.sort((a, b) => (b.size || 0) - (a.size || 0));
+  } else {
+    list.sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0));
+  }
+
+  if ($('#audioCount')) $('#audioCount').textContent = list.length + ' audio' + (list.length === 1 ? '' : 's');
 
   box.innerHTML = list.length
-    ? list.map(({ t, i }) => {
+    ? list.map((t, idx) => {
       const isFav = M.favorites.has(t.id);
-      const favBtn = t.serverTrack
-        ? `<button type="button" class="track-fav ${isFav ? 'on' : ''}" data-mfav="${esc(t.id)}" aria-label="${isFav ? 'Remove favorite' : 'Add favorite'}" title="${isFav ? 'Unfavorite' : 'Favorite'}">${icon('heart')}</button>`
-        : '';
-      const plBtn = t.serverTrack && M.playlists.length
+      const isCurrent = playingId === t.id;
+      const favBtn = `<button type="button" class="track-fav ${isFav ? 'on' : ''}" data-mfav="${esc(t.id)}" aria-label="${isFav ? 'Remove favorite' : 'Add favorite'}" title="${isFav ? 'Unfavorite' : 'Favorite'}">${icon('heart')}</button>`;
+      const plBtn = M.playlists.length
         ? (activePl
           ? `<button type="button" class="track-pl-btn" data-mpl-rem="${esc(t.id)}" title="Remove from ${esc(activePl.name)}" aria-label="Remove from playlist">−</button>`
           : `<button type="button" class="track-pl-btn" data-mpl-add="${esc(t.id)}" title="Add to ${esc(M.playlists[0].name)}" aria-label="Add to playlist">+</button>`)
         : '';
-      return `<div class="track ${i === M.i ? 'current' : ''}" data-mi="${i}" role="button" tabindex="0">
-        <span class="idx">${i === M.i ? `<span class="eqbars ${M.playing ? '' : 'off'}"><i></i><i></i><i></i><i></i></span>` : (i + 1)}</span>
-        <span class="track-meta"><b>${esc(t.title)}</b><span class="muted">${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''}</span></span>
+      return `<div class="track ${isCurrent ? 'current' : ''}" data-mid="${esc(t.id)}" role="button" tabindex="0">
+        <span class="idx">${isCurrent ? `<span class="eqbars ${M.playing ? '' : 'off'}"><i></i><i></i><i></i><i></i></span>` : (idx + 1)}</span>
+        <span class="track-meta"><b>${esc(t.title)}</b><span class="muted">${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''} · ${esc(t.source)}</span></span>
         <span class="badge">${esc(t.codec || t.source)}</span>
         <span class="muted">${t.duration ? fmt(t.duration) : '—'}</span>
         <span class="track-actions">${plBtn}${favBtn}</span>
       </div>`;
     }).join('')
-    : '<div class="empty-state"><p>No tracks here yet. Paste a link above to inspect or stream, or download audio into your Audios folder.</p></div>';
+    : '<div class="empty-state"><p>No local audio files found in your Audios folder yet.</p></div>';
+  return list.length;
+}
+
+function playLocalAudioById(id) {
+  const idx = M.libraryTracks.findIndex(t => t.id === id);
+  if (idx < 0) return;
+  M.queue = [...M.libraryTracks];
+  location.hash = '#music';
+  loadMusicAt(idx, 0);
 }
 
 $('#trackList')?.addEventListener('click', async e => {
@@ -2661,7 +2734,7 @@ $('#trackList')?.addEventListener('click', async e => {
       const res = await API.updatePlaylist(targetPl.id, { addTrackId: plAdd.dataset.mplAdd });
       M.playlists = res.playlists || [];
       renderMusicPlaylists();
-      renderMusicTracks();
+      renderLibrary();
       toast(`Added to "${targetPl.name}"`);
     } catch (err) { toast(err.message); }
     return;
@@ -2673,7 +2746,7 @@ $('#trackList')?.addEventListener('click', async e => {
       const res = await API.updatePlaylist(M.activePlaylistId, { removeTrackId: plRem.dataset.mplRem });
       M.playlists = res.playlists || [];
       renderMusicPlaylists();
-      renderMusicTracks();
+      renderLibrary();
       toast('Removed from playlist');
     } catch (err) { toast(err.message); }
     return;
@@ -2686,27 +2759,19 @@ $('#trackList')?.addEventListener('click', async e => {
     try {
       const res = await API.musicFav(id, action);
       M.favorites = new Set(res.favorites || []);
-      renderMusicTracks();
+      renderLibrary();
     } catch (err) { toast(err.message); }
     return;
   }
-  const row = e.target.closest('[data-mi]');
-  if (row) loadMusicAt(+row.dataset.mi);
+  const row = e.target.closest('[data-mid]');
+  if (row) playLocalAudioById(row.dataset.mid);
 });
 $('#trackList')?.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') {
-    const row = e.target.closest('[data-mi]');
-    if (row) { e.preventDefault(); loadMusicAt(+row.dataset.mi); }
+    const row = e.target.closest('[data-mid]');
+    if (row) { e.preventDefault(); playLocalAudioById(row.dataset.mid); }
   }
 });
-$('#mSrc')?.addEventListener('click', e => {
-  const b = e.target.closest('[data-msrc]');
-  if (!b) return;
-  M.src = b.dataset.msrc;
-  $$('#mSrc .seg-btn').forEach(x => x.classList.toggle('active', x === b));
-  renderMusicTracks();
-});
-$('#mSearch')?.addEventListener('input', e => { M.query = e.target.value; renderMusicTracks(); });
 
 function addMusicTrack(t, play = true) {
   M.queue.push(t);
@@ -2815,7 +2880,7 @@ $('#musicForm')?.addEventListener('submit', async e => {
   $('#mLabel').textContent = 'Resolving audio…';
   try {
     const r = await API.resolveAudio(url);
-    addMusicTrack({
+    const streamTrack = {
       id: 'stream-' + r.id,
       title: r.title || 'Online audio stream',
       artist: r.artist || 'Online stream',
@@ -2823,8 +2888,20 @@ $('#musicForm')?.addEventListener('submit', async e => {
       source: 'stream',
       codec: r.codec || 'AUDIO',
       url: r.streamUrl,
+      origUrl: url,
       serverTrack: false,
-    }, true);
+    };
+    let host = '';
+    try { host = new URL(url).hostname; } catch {}
+    musicRecent = [
+      { url, title: streamTrack.title, artist: streamTrack.artist, host, duration: streamTrack.duration },
+      ...musicRecent.filter(x => x.url !== url),
+    ].slice(0, 16);
+    store.set('musicRecent', musicRecent);
+    renderMusicRecent();
+
+    M.queue = [streamTrack];
+    loadMusicAt(0, 0);
     $('#musicUrl').value = '';
     clearMusicPreview();
   } catch (err) {
@@ -2839,14 +2916,17 @@ async function loadMusicLibrary(refresh = false) {
   try {
     const data = await API.musicTracks(refresh);
     const currentId = curMusicTrack()?.id || null;
-    const ephem = M.queue.filter(t => !t.serverTrack);
     const serverTracks = (data.tracks || []).map(t => ({ ...t, url: t.audioUrl || t.url, serverTrack: true }));
-    M.queue = [...serverTracks, ...ephem];
+    M.libraryTracks = serverTracks;
+    // If the active playback queue is local tracks, keep it synced cleanly
+    if (M.queue.length && M.queue.every(t => t.serverTrack)) {
+      M.queue = [...serverTracks];
+      M.i = currentId ? M.queue.findIndex(t => t.id === currentId) : -1;
+    }
     M.favorites = new Set(data.favorites || []);
     M.playlists = Array.isArray(data.playlists) ? data.playlists : [];
-    M.i = currentId ? M.queue.findIndex(t => t.id === currentId) : -1;
     renderMusicPlaylists();
-    renderMusicTracks();
+    renderLibrary();
   } catch {}
 }
 
@@ -3082,7 +3162,7 @@ async function bootData() {
       toast('New download added to Library');
     } else if (msg.type === 'music-library-changed') {
       loadMusicLibrary(true);
-      toast('New audio track added to Music');
+      toast('New audio track added to Library');
     } else if (msg.type === 'lan-devices' && Array.isArray(msg.devices)) {
       lanDevices = msg.devices;
       renderLanDevices();
@@ -3191,6 +3271,7 @@ $('#replayIntroBtn')?.addEventListener('click', () => runSplashIntro(Promise.res
   applyPrefs();
   setTheme(store.get('theme', matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   renderRecent();
+  renderMusicRecent();
   go(location.hash.slice(1)); // Immediate route — no flash!
   const bootPromise = bootData();
   runSplashIntro(bootPromise, false);

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=29">
+<link rel="stylesheet" href="./css/app.css?v=30">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -57,7 +57,7 @@
   <nav>
     <button type="button" class="nav-item" data-view="overview"><span data-icon="home"></span><span>Overview</span></button>
     <button type="button" class="nav-item" data-view="player"><span data-icon="play"></span><span>Player</span></button>
-    <button type="button" class="nav-item" data-view="music"><span data-icon="music"></span><span>Music</span><span class="pill" id="musicCount">0</span></button>
+    <button type="button" class="nav-item" data-view="music"><span data-icon="music"></span><span>Music</span></button>
     <button type="button" class="nav-item" data-view="downloader"><span data-icon="download"></span><span>Downloader</span><span class="pill" id="jobCount">0</span></button>
     <button type="button" class="nav-item" data-view="library"><span data-icon="grid"></span><span>Library</span><span class="pill" id="libCount">0</span></button>
     <button type="button" class="nav-item" data-view="system"><span data-icon="pulse"></span><span>System</span></button>
@@ -311,31 +311,14 @@
       </div>
     </div>
 
-    <div class="music-playlists-bar">
-      <div class="music-pl-chips" id="mPlaylists"></div>
-      <div class="music-pl-actions">
-        <form class="music-pl-form" id="mPlaylistForm" hidden>
-          <input id="mPlaylistInput" class="text-input music-pl-input" type="text" maxlength="60" placeholder="Playlist name…" autocomplete="off">
-          <button type="submit" class="button primary small">Create</button>
-          <button type="button" class="button secondary small" id="mPlaylistCancel">Cancel</button>
-        </form>
-        <button type="button" class="button secondary small" id="mNewPlaylist">+ New playlist</button>
-      </div>
-    </div>
-
     <div class="section-heading">
-      <h2>Up next <span class="muted" id="mTrackTotal" style="font-size:13px;font-family:var(--sans);font-weight:400"></span></h2>
-      <div class="music-filter-bar">
-        <input id="mSearch" class="text-input music-search" type="search" placeholder="Filter tracks…" aria-label="Filter music tracks">
-        <div class="segmented seg-sm" id="mSrc" role="group" aria-label="Music source">
-          <button class="seg-btn active" data-msrc="all" type="button">All</button>
-          <button class="seg-btn" data-msrc="local" type="button">Local</button>
-          <button class="seg-btn" data-msrc="stream" type="button">Streams</button>
-          <button class="seg-btn" data-msrc="favorites" type="button">Favorites</button>
-        </div>
+      <h2>Recent audio streams</h2>
+      <div class="music-recent-actions">
+        <button type="button" class="text-button" id="openLibAudios">Local audios →</button>
+        <button type="button" class="text-button" id="clearMusicRecent">Clear</button>
       </div>
     </div>
-    <div id="trackList" class="track-list"></div>
+    <div id="mRecent" class="recent-grid"></div>
   </section>
 
   <!-- ============ VIEW 2: DOWNLOADER (media-downloader) ============ -->
@@ -377,18 +360,39 @@
     <div id="queueEmpty" class="empty-state"><h3 style="font:400 var(--t20) var(--serif)">No downloads yet.</h3><p>Paste a link above to start.</p></div>
   </section>
 
-  <!-- ============ VIEW 3: LIBRARY (frame-player) ============ -->
+  <!-- ============ VIEW 3: LIBRARY (frame-player + local audios) ============ -->
   <section class="view" id="view-library" hidden>
     <div class="library-toolbar">
-      <div class="search-field"><span data-icon="search" style="color:var(--muted)"></span><input id="search" type="search" placeholder="Search your collection (press /)" aria-label="Search"></div>
-      <div class="segmented seg-sm" id="srcSeg" role="group" aria-label="Source"><button class="seg-btn active" data-src="all" type="button">All media</button><button class="seg-btn" data-src="local" type="button">Local</button><button class="seg-btn" data-src="downloaded" type="button">Downloaded</button></div>
+      <div class="search-field"><span data-icon="search" style="color:var(--muted)"></span><input id="search" type="search" placeholder="Search videos &amp; audios (press /)" aria-label="Search"></div>
+      <div class="segmented seg-sm" id="libKindSeg" role="group" aria-label="Media type"><button class="seg-btn active" data-kind="all" type="button">All</button><button class="seg-btn" data-kind="videos" type="button">Videos</button><button class="seg-btn" data-kind="audios" type="button">Audios</button></div>
+      <div class="segmented seg-sm" id="srcSeg" role="group" aria-label="Source"><button class="seg-btn active" data-src="all" type="button">All sources</button><button class="seg-btn" data-src="local" type="button">Local</button><button class="seg-btn" data-src="downloaded" type="button">Downloaded</button></div>
       <div class="filter-chips" id="chips"><button class="chip active" data-filter="all" aria-pressed="true" type="button">All</button><button class="chip" data-filter="favorites" aria-pressed="false" type="button">Favorites</button><button class="chip" data-filter="progress" aria-pressed="false" type="button">In progress</button></div>
     </div>
-    <div class="section-heading library-heading">
-      <h2>The collection <span class="muted" id="count">0 videos</span></h2>
-      <label class="field-inline">Sort <select id="libSort" aria-label="Sort videos"><option value="newest" selected>Newest</option><option value="title">Name A–Z</option><option value="size">Largest</option></select></label>
+    <div id="libVideosSection">
+      <div class="section-heading library-heading">
+        <h2>Videos <span class="muted" id="count">0 videos</span></h2>
+        <label class="field-inline">Sort <select id="libSort" aria-label="Sort collection"><option value="newest" selected>Newest</option><option value="title">Name A–Z</option><option value="size">Largest</option></select></label>
+      </div>
+      <div id="grid" class="video-grid"></div>
     </div>
-    <div id="grid" class="video-grid"></div>
+    <div id="libAudiosSection" class="lib-audios-section">
+      <div class="section-heading library-heading">
+        <h2>Local audios <span class="muted" id="audioCount">0 audios</span></h2>
+        <button type="button" class="text-button" data-go="music">Open music player →</button>
+      </div>
+      <div class="music-playlists-bar lib-playlists-bar">
+        <div class="music-pl-chips" id="mPlaylists"></div>
+        <div class="music-pl-actions">
+          <form class="music-pl-form" id="mPlaylistForm" hidden>
+            <input id="mPlaylistInput" class="text-input music-pl-input" type="text" maxlength="60" placeholder="Playlist name…" autocomplete="off">
+            <button type="submit" class="button primary small">Create</button>
+            <button type="button" class="button secondary small" id="mPlaylistCancel">Cancel</button>
+          </form>
+          <button type="button" class="button secondary small" id="mNewPlaylist">+ New playlist</button>
+        </div>
+      </div>
+      <div id="trackList" class="track-list"></div>
+    </div>
     <div id="empty" class="empty-state" hidden>
       <h3 style="font:400 var(--t20) var(--serif)">Nothing matches.</h3>
       <p>Try a different search or filter.</p>
@@ -484,6 +488,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=29"></script>
+<script src="./js/app.js?v=30"></script>
 </body>
 </html>

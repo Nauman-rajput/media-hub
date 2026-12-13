@@ -665,6 +665,9 @@ body.splash-active{overflow:hidden}
 .music-deck .volume-group .range{width:92px}
 .music-deck select{height:34px;font-size:12.5px;padding:0 10px;border-radius:var(--r1);cursor:pointer}
 .music-playlists-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s4)}
+.lib-playlists-bar{margin-top:0;margin-bottom:var(--s3)}
+.lib-audios-section{margin-top:var(--s6)}
+.music-recent-actions{display:inline-flex;align-items:center;gap:14px}
 .music-pl-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .music-pl-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .music-pl-form{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
