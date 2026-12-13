@@ -4,6 +4,17 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-13
+
+### Added
+- **Music Studio Module (`modules/music/`)** — Dedicated zero-dependency audio engine supporting `MP3`, `FLAC`, `M4A`, `AAC`, `Opus`, `OGG`, `WAV`, and `WebM` with exact MIME types, HTTP `206` Range streaming, `ffprobe` metadata/duration scanning, symlink confinement, and `audioOnly` online stream resolution.
+- **Live Web Audio Visualizer & Persistent Mini-Player** — `AnalyserNode` (`fftSize: 2048`) with **Bars**, **Wave**, and **Orb** visualizer modes, Bass/Voice/Treble meters, beat pulse, `prefers-reduced-motion` safety, background-tab rAF pausing, buffered seek bar with hover tooltip, 1-click repeat (`off → one → all`), and persistent sidebar mini-player.
+- **Music URL Bar (`Paste` + `Inspect` + `Stream`)** — Pre-stream metadata/thumbnail inspection card with 1-click **Stream** or **Download MP3** directly into the dedicated `Audios` folder.
+- **Unified Library (`All | Videos | Audios`)** — Moved Local Audios, Favorites, and Playlists (JSON-only store that never deletes audio files) into **Library** alongside Videos, keeping **Music** clean and focused on online streaming.
+- **Separate Audios Folder Settings** — Independent `musicFolder` & `audioDownloadFolder` configuration in **Settings → Storage** with automatic Windows (`D:\...\Audios`) ↔ Linux (`/run/media/.../Audios`) dual-boot translation.
+- **Server-Persisted Recent Streams (`modules/bridge/recent-store.js`)** — Recent video and audio streams persist on disk (`recent-streams.json` via `/api/bridge/recent`) across browser/server restarts and live-sync across PC & LAN devices via SSE, with `public`-mode privacy isolation.
+- **Non-Blocking Player Buffering Pill & Seamless Loop** — Video buffering overlay no longer blocks transport controls, and both MSE ABR and piped streams loop cleanly.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added

@@ -10,10 +10,10 @@
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-edb877)](package.json)
 [![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20Docker-4b5563)](#windows-bat--linux-sh-scripts-guide)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-13%20Passing-10b981)](tests/)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-14%20Passing-10b981)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-*One unified web app. Zero npm dependencies. Built for local playback, seamless ABR streaming, fast downloads, and secure Wi-Fi LAN sharing.*
+*One unified web app. Zero npm dependencies. Built for adaptive video streaming, live-visualized music playback, fast downloads, unified local media, and secure Wi-Fi LAN sharing.*
 
 <br>
 
@@ -48,12 +48,12 @@
 
 ## Introduction
 
-**Media Hub** is a lightweight, self-hosted media platform designed to bring **online streaming**, **media downloading**, and **local video library management** together inside one clean cinema-inspired interface.
+**Media Hub** is a lightweight, self-hosted media platform designed to bring **online video streaming**, **live-visualized audio & music playback**, **media downloading**, and **unified local video & audio library management** together inside one clean cinema-inspired interface.
 
-Instead of juggling separate command-line downloaders, heavy desktop media servers, and browser streaming tools, Media Hub runs as a single **Node.js 22+** process with **zero third-party npm packages** and a pure **vanilla HTML/CSS/JavaScript** frontend. You can watch YouTube/HLS/direct streams or your local video collection on your PC, download new videos directly into your library, and share the entire hub safely over your home Wi-Fi with phones, tablets, or TVs protected by a **one-time disposable PIN**.
+Instead of juggling separate command-line downloaders, heavy desktop media servers, and browser streaming tools, Media Hub runs as a single **Node.js 22+** process with **zero third-party npm packages** and a pure **vanilla HTML/CSS/JavaScript** frontend. You can watch YouTube/HLS/direct video streams, listen to online audio streams or local lossless music with a real-time Web Audio visualizer, download videos or MP3/FLAC/Opus audio straight into dedicated folders, and share the entire hub safely over your home Wi-Fi with phones, tablets, or TVs protected by a **one-time disposable PIN**.
 
 > [!TIP]
-> **Resource-Conscious Design:** Switching away from the **Player** automatically pauses active playback to keep CPU and GPU load low, while background **Downloads** keep running uninterrupted until completion.
+> **Resource-Conscious Design:** Switching away from the **Video Player** automatically pauses video decoding to keep CPU/GPU load low, while **Music Studio** continues playing smoothly via the persistent sidebar mini-player (and auto-pauses when a video starts), and background **Downloads** keep running uninterrupted until completion.
 
 ---
 
@@ -70,12 +70,12 @@ Seamless quality switching (`Auto`, `Original`, `1080p`–`240p`) without restar
 | :---: | :---: |
 | ![Overview Dashboard Dark Theme](docs/screenshots/overview-dark.png) | ![Overview Dashboard Light Theme](docs/screenshots/overview-light.png) |
 
-| Local Video Library (Frame) | Video & Audio Downloader (`yt-dlp`) |
+| Unified Local Library (Videos + Audios & Playlists) | Video & Audio Downloader (`yt-dlp`) |
 | :---: | :---: |
-| ![Frame Local Video Library](docs/screenshots/library-grid.png) | ![Downloader Live Queue](docs/screenshots/downloader-queue.png) |
+| ![Frame Unified Local Library](docs/screenshots/library-grid.png) | ![Downloader Live Queue](docs/screenshots/downloader-queue.png) |
 
 ### Music Studio (Live Web Audio Visualizer · Bars / Wave / Orb)
-Stream same-origin audio links or play local MP3, FLAC, M4A, Opus, OGG, and WAV tracks with `fftSize: 2048` spectrum analysis, Bass/Voice/Treble meters, beat pulse, playlists, favorites, and a persistent sidebar mini-player:
+Paste and inspect any online audio URL (stream directly or queue an MP3/FLAC download to your `Audios` folder) or play local audio from **Library → Audios** with `fftSize: 2048` spectrum analysis, Bass/Voice/Treble meters, beat pulse, buffered seek bar with time tooltip, 1-click repeat (`off → one → all`), persistent sidebar mini-player, and server-persisted **Recent audio streams** synced across every session and LAN device:
 
 ![Media Hub Music Visualizer](docs/screenshots/music-visualizer.png)
 
@@ -108,13 +108,13 @@ xychart-beta
 
 | Module | Key Capabilities |
 | ------ | ---------------- |
-| **Adaptive Player** *(Media Bridge + Local)* | YouTube, HLS/M3U8, direct MP4/WebM/MKV & local files · **MSE 2s fMP4 ABR** · seamless mid-stream quality switch (`Auto`, `Original`, `1080p`–`240p`) · ~10s buffer target · visible buffered seek bar · non-blocking buffering pill · seamless stream loop · SRT/VTT subtitles · PiP · frame screenshots |
-| **Music Studio** *(Web Audio + Range)* | Separate `modules/music/` audio engine (`MP3`, `FLAC`, `M4A`, `AAC`, `Opus`, `OGG`, `WAV`, `WebM`) · exact MIME + HTTP `206` Range streaming · Web Audio `AnalyserNode` (`fftSize 2048`) with **Bars / Wave / Orb** visualizer, Bass/Voice/Treble meters & beat detection · persistent `<audio>` + sidebar mini-player · Favorites & Playlists (deleting playlists never touches audio files) · built-in Demo Beat synth |
-| **Downloader** *(`yt-dlp` + `FFmpeg`)* | Pre-download metadata & thumbnail inspection · video (`MKV`/`MP4`/`WebM`) or audio-only extraction · live SSE progress bar, speed & ETA · scrolling log drawer · cancel/retry/remove/clear controls · automatic sync straight into Library |
-| **Local Library** *(Frame)* | Uniform 16:9 poster grid · automatic cached FFmpeg thumbnails · format & duration badges · bottom-edge watch-progress resume bars · instant search (`/`) · sorting · favorites · subfolder scanning |
-| **Wi-Fi LAN & Disposable PIN** | Live zero-restart LAN toggle · **one-time disposable PIN** that auto-rotates immediately after every device connects · live **Connected LAN Devices** panel in Sidebar & Settings · 1-click host-only device revocation |
+| **Adaptive Player** *(Media Bridge + Local)* | YouTube, HLS/M3U8, direct MP4/WebM/MKV & local files · **MSE 2s fMP4 ABR** · seamless mid-stream quality switch (`Auto`, `Original`, `1080p`–`240p`) · ~10s buffer target · visible buffered seek bar · non-blocking buffering pill · seamless stream loop · server-persisted **Recent video streams** · SRT/VTT subtitles · PiP · frame screenshots |
+| **Music Studio** *(Web Audio + Range)* | Separate `modules/music/` audio engine (`MP3`, `FLAC`, `M4A`, `AAC`, `Opus`, `OGG`, `WAV`, `WebM`) · `Paste` + `Inspect` metadata preview (stream or download to `Audios`) · exact MIME + HTTP `206` Range streaming · Web Audio `AnalyserNode` (`fftSize 2048`) with **Bars / Wave / Orb** visualizer, Bass/Voice/Treble meters & beat pulse · buffered seek bar + hover tooltip · 1-click loop (`off → one → all`) · persistent sidebar mini-player · server-persisted **Recent audio streams** + `Local audios →` jump |
+| **Downloader** *(`yt-dlp` + `FFmpeg`)* | Pre-download metadata & thumbnail inspection · video (`MKV`/`MP4`/`WebM`) or audio-only (`MP3`/`M4A`/`Opus`/`FLAC`/`WAV`) saved to separate `Videos` & `Audios` folders · live SSE progress bar, speed & ETA · scrolling log drawer · cancel/retry/remove/clear controls · automatic sync straight into Library |
+| **Unified Local Library** *(Frame)* | **`All \| Videos \| Audios`** switcher · uniform 16:9 video poster grid with cached FFmpeg thumbnails, format/duration badges & watch-progress resume bars · dedicated **Local Audios & Playlists** section (create/filter/delete playlists without touching files, favorites, resume) · instant search (`/`) · source filters & sorting |
+| **Wi-Fi LAN & Disposable PIN** | Live zero-restart LAN toggle · **one-time disposable PIN** that auto-rotates immediately after every device connects · live **Connected LAN Devices** panel in Sidebar & Settings · 1-click host-only device revocation · live SSE sync of Recent Streams across PC & mobile |
 | **Brand Splash & Offline Shell** | Custom golden SVG startup splash animation (LAN PIN modal waits cleanly until splash completes) · Service Worker (`public/sw.js`) caches intro, header, sidebar & offline screen (`Connection lost.`) with automatic 5-second reconnect |
-| **Overview, Themes & Dual-Boot** | Real-time dashboard stats & tool readiness (`FFmpeg`, `FFprobe`, `yt-dlp`) · Dark & Light cinema themes · responsive Desktop/Tablet/Mobile layout · automatic Windows (`D:\...`) ↔ Linux (`/run/media/...`) dual-boot path translation |
+| **Overview, Themes & Dual-Boot** | Real-time dashboard stats, combined Recently Streamed (Video `Play →` + Audio `Listen →`) & tool readiness (`FFmpeg`, `FFprobe`, `yt-dlp`) · Dark & Light cinema themes · responsive Desktop/Tablet/Mobile layout · automatic Windows (`D:\...`) ↔ Linux (`/run/media/...`) dual-boot path translation for both Videos & Audios |
 
 ---
 
@@ -126,10 +126,12 @@ xychart-beta
 
 | Capability | **Media Hub** *(All-in-One)* | **[FRAME Player](https://github.com/Nauman-rajput/frame-player)** | **[Media Bridge](https://github.com/Nauman-rajput/Media-Bridge)** | **[Media Downloader](https://github.com/Nauman-rajput/media-downloader)** |
 | ---------- | :--: | :--: | :--: | :--: |
-| Local Library & Poster Grid | ✅ | ✅ | — | ✅ *(downloads)* |
+| Local Library (Videos + Local Audios & Playlists) | ✅ | ✅ *(videos)* | — | ✅ *(downloads)* |
 | Online Streaming (YouTube / HLS / URL) | ✅ | — | ✅ | — |
+| Music Studio & Web Audio Visualizer | ✅ | — | — | — |
 | `yt-dlp` + `FFmpeg` Downloader Queue | ✅ | — | — | ✅ |
 | Unified 2s MSE ABR (Stream + Local) | ✅ | — | ✅ | — |
+| Server-Persisted Recent Streams (Video + Audio) | ✅ | — | — | — |
 | One-Time Disposable LAN PIN + Devices | ✅ | PIN *(static)* | — | — |
 | Animated SVG Splash & Offline Shell | ✅ | — | — | — |
 | Zero npm Dependencies (Node 22+) | ✅ | ✅ | ✅ | ✅ |
@@ -220,22 +222,26 @@ Open **`http://localhost:8080`** in your browser.
 
 ```mermaid
 flowchart LR
-    Browser["Browser / Mobile LAN Client<br/>(Vanilla HTML/CSS/JS + MSE ABR + Service Worker)"]
+    Browser["Browser / Mobile LAN Client<br/>(Vanilla HTML/CSS/JS + MSE ABR + Web Audio + SW)"]
     Server["Media Hub Server (Node.js 22+)<br/>CSP · CSRF · SSRF Guard · Rate Limits · Disposable PIN"]
-    Bridge["Bridge Module<br/>/api/bridge/*"]
+    Bridge["Bridge Module<br/>/api/bridge/* (+ recent-streams.json)"]
+    Music["Music Module<br/>/api/music/* (Range 206 + Playlists)"]
     Downloader["Downloader Module<br/>/api/dl/*"]
     Library["Library Module<br/>/api/lib/*"]
     ABR["Shared ABR Engine<br/>core/abr.js (2s fMP4)"]
     Tools["FFmpeg · FFprobe · yt-dlp"]
-    Storage["Local Videos & Thumbnails"]
+    Storage["Local Videos, Audios & Thumbnails"]
 
-    Browser <-->|"HTTP / MSE Segments / SSE"| Server
+    Browser <-->|"HTTP / Range 206 / MSE / SSE"| Server
     Server --> Bridge
+    Server --> Music
     Server --> Downloader
     Server --> Library
     Bridge --> ABR
     Library --> ABR
     ABR --> Tools
+    Music --> Tools
+    Music --> Storage
     Downloader --> Tools
     Library --> Storage
     Downloader --> Storage
@@ -292,20 +298,21 @@ media-hub/
 │   ├── security.js           # Strict CSP, CSRF, COOP/CORP, Permissions-Policy & rate limiter
 │   └── tool-manager.js       # Resolves & inspects ffmpeg, ffprobe, and yt-dlp binaries
 ├── modules/
-│   ├── bridge/               # Online stream resolution (YouTube, HLS, direct, audioOnly) & ABR
+│   ├── bridge/               # Online stream resolution (video & audioOnly), ABR & recent-store.js
 │   ├── downloader/           # yt-dlp metadata inspector, queue worker & live log streaming
 │   ├── library/              # Local video scanner, FFmpeg thumbnail cache, resume & favorites
 │   └── music/                # Separate audio module: scanner, ffprobe metadata, playlists & Range audio
 ├── public/
 │   ├── index.html            # Single-page app shell, splash overlay, offline view & modals
 │   ├── css/app.css           # Responsive cinema Dark/Light theme styles
-│   ├── js/app.js             # Vanilla JS UI controller, MSE ABR player, SSE & offline handler
+│   ├── js/app.js             # Vanilla JS UI controller, MSE ABR player, Web Audio visualizer & SSE
 │   ├── sw.js                 # Service Worker caching the app shell & offline error view
 │   └── favicon.svg           # Custom golden Media Hub brand logo
 ├── scripts/
 │   └── setup.js              # Cross-platform system, tool & media folder analyzer
 ├── tests/
 │   ├── core.test.js          # SSRF, auth lockout, and setup analyzer unit tests
+│   ├── music.test.js         # Audio scanner, Range 206, playlists, favorites & recent streams tests
 │   ├── security.test.js      # CSRF, Public mode, CSP/headers, traversal & disposable PIN tests
 │   └── integration.test.js   # Live ephemeral HTTP server API integration tests
 └── .github/workflows/ci.yml  # Automated CI: zero-deps, secret/binary guard, LF check, tests
@@ -324,7 +331,11 @@ media-hub/
 | **Player** | `J` / `L` | Seek backward / forward `10s` |
 | **Player** | `↑` / `↓` | Volume up / down (`10%`) |
 | **Player** | `M` · `F` · `P` | Mute · Fullscreen · Picture-in-Picture |
-| **Library** | `/` | Focus Library search box |
+| **Music Studio** | `Space` | Play / Pause audio |
+| **Music Studio** | `N` / `P` | Next / Previous track in queue |
+| **Music Studio** | `←` / `→` | Seek audio backward / forward `5s` |
+| **Music Studio** | `M` | Mute / Unmute audio |
+| **Library** | `/` | Focus Library search box (Videos & Audios) |
 | **Splash / Mobile Nav** | `Esc` | Dismiss startup splash (`Esc`/`Enter`/`Space`) or close mobile sidebar |
 
 ---
@@ -368,21 +379,22 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | `TOOLS_FOLDER` | `./tools` | Optional portable directory containing `ffmpeg`, `ffprobe`, `yt-dlp` |
 
 <details>
-<summary><strong>View Full HTTP & SSE API Reference (15 Endpoints)</strong></summary>
+<summary><strong>View Full HTTP & SSE API Reference (21 Endpoints)</strong></summary>
 
 | Endpoint | Auth Scope | Purpose |
 | -------- | ---------- | ------- |
 | `GET /healthz` | Public | Lightweight healthcheck (`{ "ok": true }`) |
 | `GET /auth` | LAN | Unlock LAN session via `X-HUB-PIN` header (auto-rotates disposable PIN) |
 | `GET /api/status` | Local / LAN | Runtime status, counts, LAN URLs, connected devices (host-only fields gated) |
-| `GET /api/events` | Local / LAN | Live SSE stream (download jobs, library refresh, LAN devices, PIN rotation notice) |
+| `GET /api/events` | Local / LAN | Live SSE stream (download jobs, library/music refresh, recent streams, LAN devices, PIN rotation) |
 | `GET /api/tools` | Local / LAN | Tool availability & versions (`ffmpeg`, `ffprobe`, `yt-dlp`) |
-| `POST /api/settings` | **Localhost only** | Update folders, defaults, LAN toggle, PIN length/regeneration |
+| `POST /api/settings` | **Localhost only** | Update folders (Videos, Downloads, Audios), defaults, LAN toggle, PIN length/regeneration |
 | `GET /api/audit` | **Localhost only** | Recent redacted security audit log entries |
 | `GET /api/lan/devices` | Local / LAN | List connected LAN sessions (no secret tokens exposed) |
 | `DELETE /api/lan/devices/:id` | **Localhost only** | Immediately revoke a connected LAN device |
-| `POST /api/bridge/resolve` | Local / LAN / Public | Resolve remote URL (YouTube, HLS, direct media) |
+| `POST /api/bridge/resolve` | Local / LAN / Public | Resolve remote URL (YouTube, HLS, direct media, `audioOnly: true`) |
 | `GET /api/bridge/abr/:id/segment` | Local / LAN / Public | Serve aligned 2s fMP4 ABR segment for online streams |
+| `GET/POST/DELETE /api/bridge/recent` | Local / LAN | Persist, sync & clear recent video & audio streams across sessions and LAN devices |
 | `GET /api/lib/videos` | Local / LAN | Scan local & downloaded video collection |
 | `GET /api/lib/abr/:id/segment` | Local / LAN | Serve aligned 2s fMP4 ABR segment for local library videos |
 | `POST /api/dl/inspect` | Local / LAN | Inspect remote video metadata & available qualities |
@@ -420,7 +432,7 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 ```bash
 npm run check         # Syntax-check every JavaScript file
 npm run setup:check   # Dry-run environment & media path analyzer
-npm test              # Run all 11 unit, SSRF, CSRF, CSP, Disposable PIN, setup & integration tests
+npm test              # Run all 14 unit, music, recent-streams, SSRF, CSRF, CSP, PIN, setup & integration tests
 ```
 
 Every push and pull request runs automated GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) verifying zero npm dependencies, secret/runtime file hygiene, `< 5 MB` binary limits, pure LF endings + `bash -n` syntax on `*.sh` scripts, JS syntax, and the full test suite.

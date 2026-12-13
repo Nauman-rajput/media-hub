@@ -55,7 +55,7 @@ function createRecentStreamStore(baseDir) {
     if (!filePath) return { video: [], audio: [] };
     try {
       if (!fs.existsSync(filePath)) return { video: [], audio: [] };
-      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, ''));
       return {
         video: Array.isArray(raw.video) ? dedupeList(raw.video) : [],
         audio: Array.isArray(raw.audio) ? dedupeList(raw.audio) : [],
