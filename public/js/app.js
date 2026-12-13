@@ -2314,7 +2314,11 @@ function seekMusicTo(targetSec) {
 }
 function toggleMusicPlay() {
   if (M.i < 0) {
-    if (!M.queue.length) return addMusicDemo();
+    if (!M.queue.length) {
+      toast('Pick a track or paste an audio link to stream');
+      $('#musicUrl')?.focus();
+      return;
+    }
     return loadMusicAt(0);
   }
   ensureMusicAudio();
@@ -2629,7 +2633,7 @@ function renderMusicTracks() {
         <span class="track-actions">${plBtn}${favBtn}</span>
       </div>`;
     }).join('')
-    : '<div class="empty-state"><p>No tracks here yet. Add audio files, paste a stream link, or press <b>Demo beat</b>.</p></div>';
+    : '<div class="empty-state"><p>No tracks here yet. Paste a link above to inspect or stream, or download audio into your Audios folder.</p></div>';
 }
 
 $('#trackList')?.addEventListener('click', async e => {
@@ -2707,22 +2711,85 @@ function addMusicDemo() {
     serverTrack: false,
   }, true);
 }
-$('#mDemo')?.addEventListener('click', addMusicDemo);
-$('#mFiles')?.addEventListener('click', () => $('#musicFile')?.click());
-$('#musicFile')?.addEventListener('change', e => {
-  const fs = [...e.target.files];
-  fs.forEach((f, k) => addMusicTrack({
-    id: 'file-' + Date.now() + '-' + k,
-    title: f.name.replace(/\.[^.]+$/, ''),
-    artist: 'Local file',
-    duration: 0,
-    source: 'local',
-    codec: (f.name.split('.').pop() || 'AUDIO').toUpperCase(),
-    url: URL.createObjectURL(f),
-    serverTrack: false,
-  }, k === 0));
-  e.target.value = '';
+let mInspectedMeta = null;
+let mInspectedUrl = '';
+
+function clearMusicPreview() {
+  mInspectedMeta = null;
+  mInspectedUrl = '';
+  if ($('#mPreview')) $('#mPreview').hidden = true;
+}
+
+$('#mPaste')?.addEventListener('click', async () => {
+  try {
+    const pasted = (await navigator.clipboard.readText()).trim();
+    if (pasted !== $('#musicUrl').value.trim()) clearMusicPreview();
+    $('#musicUrl').value = pasted;
+    $('#musicUrl').focus();
+  } catch {
+    toast('Clipboard blocked — paste manually');
+    $('#musicUrl')?.focus();
+  }
 });
+
+$('#musicUrl')?.addEventListener('input', () => {
+  const cur = $('#musicUrl').value.trim();
+  if (mInspectedMeta && (!cur || cur !== mInspectedUrl)) clearMusicPreview();
+});
+
+$('#mPreviewClose')?.addEventListener('click', clearMusicPreview);
+
+$('#mInspect')?.addEventListener('click', async () => {
+  const url = $('#musicUrl').value.trim();
+  if (!url) return toast('Enter an audio URL first');
+  $('#mInspect').disabled = true;
+  if ($('#mInspectText')) $('#mInspectText').textContent = 'Inspecting…';
+  toast('Inspecting audio metadata…');
+  try {
+    const info = await API.inspect(url);
+    mInspectedMeta = info;
+    mInspectedUrl = url;
+    $('#mPreview').hidden = false;
+    $('#mPrevThumb').src = info.thumbnail || '';
+    $('#mPrevTitle').textContent = info.title || 'Untitled';
+    const durText = info.duration ? fmt(info.duration) : (info.durationString || '');
+    $('#mPrevMeta').textContent = `${info.uploader || 'Unknown'}${durText ? ' · ' + durText : ''}${info.isPlaylist ? ` · Playlist (${info.entryCount || info.playlistCount || ''})` : ''}`;
+    toast(`Inspected: ${info.title || 'Audio link'}`);
+  } catch (err) {
+    clearMusicPreview();
+    toast(err.message || 'Inspect failed');
+  } finally {
+    $('#mInspect').disabled = false;
+    if ($('#mInspectText')) $('#mInspectText').textContent = 'Inspect';
+  }
+});
+
+$('#mPrevStream')?.addEventListener('click', () => {
+  if (mInspectedUrl) $('#musicUrl').value = mInspectedUrl;
+  $('#musicForm')?.requestSubmit();
+});
+
+$('#mPrevDownload')?.addEventListener('click', async () => {
+  const url = mInspectedUrl || $('#musicUrl').value.trim();
+  if (!url) return;
+  try {
+    await API.startDownload({
+      url,
+      mode: 'audio',
+      quality: 'best',
+      container: 'mp3',
+      subtitles: false,
+      title: mInspectedMeta?.title || '',
+      thumbnail: mInspectedMeta?.thumbnail || '',
+      uploader: mInspectedMeta?.uploader || '',
+      durationString: mInspectedMeta?.durationString || '',
+    });
+    toast('Audio download queued to Audios folder');
+  } catch (err) {
+    toast(err.message || 'Failed to queue audio download');
+  }
+});
+
 $('#musicForm')?.addEventListener('submit', async e => {
   e.preventDefault();
   const url = $('#musicUrl').value.trim();
@@ -2743,6 +2810,7 @@ $('#musicForm')?.addEventListener('submit', async e => {
       serverTrack: false,
     }, true);
     $('#musicUrl').value = '';
+    clearMusicPreview();
   } catch (err) {
     $('#mLabel').textContent = 'Ready';
     toast(err.message || 'Unable to stream audio URL');

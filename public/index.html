@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=27">
+<link rel="stylesheet" href="./css/app.css?v=28">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -240,12 +240,27 @@
         <input id="musicUrl" type="text" inputmode="url" placeholder="Paste an audio link or stream URL…" autocomplete="off" spellcheck="false" required>
       </div>
       <div class="url-actions">
-        <button type="button" class="button secondary" id="mFiles"><span data-icon="music"></span><span class="desktop-only">Files</span></button>
-        <button type="button" class="button secondary" id="mDemo">Demo beat</button>
+        <button type="button" class="button secondary" id="mPaste">Paste</button>
+        <button type="button" class="button secondary" id="mInspect"><span data-icon="search"></span><span class="desktop-only" id="mInspectText">Inspect</span></button>
         <button class="button primary" type="submit"><span data-icon="play"></span><span>Stream</span></button>
       </div>
     </form>
-    <input type="file" id="musicFile" accept="audio/*" multiple hidden>
+    <div id="mPreview" class="card dl-preview" hidden>
+      <div class="dl-preview-body">
+        <img id="mPrevThumb" class="dl-preview-thumb" alt="Audio thumbnail">
+        <div class="dl-preview-info">
+          <div class="dl-preview-head">
+            <b id="mPrevTitle"></b>
+            <button type="button" class="icon-button dl-preview-close" id="mPreviewClose" data-icon="close" aria-label="Dismiss preview" title="Dismiss"></button>
+          </div>
+          <span class="muted" id="mPrevMeta"></span>
+          <div class="dl-preview-qualities">
+            <button type="button" class="button primary small" id="mPrevStream"><span data-icon="play"></span><span>Stream audio</span></button>
+            <button type="button" class="button secondary small" id="mPrevDownload"><span data-icon="download"></span><span>Download MP3</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div class="music-card">
       <div class="stage" id="stage">
@@ -260,7 +275,7 @@
           <div class="stage-copy">
             <span class="eyebrow" id="mLabel">Ready</span>
             <h2 id="mTitle">Nothing playing</h2>
-            <span class="muted" id="mArtist">Pick a track below, add files, or press Demo beat</span>
+            <span class="muted" id="mArtist">Pick a track below or paste a link to inspect or stream</span>
           </div>
         </div>
       </div>
@@ -469,6 +484,6 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=27"></script>
+<script src="./js/app.js?v=28"></script>
 </body>
 </html>
