@@ -1,11 +1,11 @@
 'use strict';
 
-const CACHE_NAME = 'media-hub-shell-v28';
+const CACHE_NAME = 'media-hub-shell-v29';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './css/app.css?v=28',
-  './js/app.js?v=28',
+  './css/app.css?v=29',
+  './js/app.js?v=29',
   './favicon.svg',
 ];
 

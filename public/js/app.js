@@ -847,7 +847,7 @@ function startMediaPlayback(at = 0, autoplay = true) {
       const q = val === 'auto' ? (activeMedia.autoQ || pickAutoQuality()) : val;
       activeMedia.offsetSec = at;
       const lbl = val === 'auto' ? `${q}p (Auto)` : (val === 'original' ? 'Original' : `${q}p`);
-      loadVideo(`/api/bridge/stream/${activeMedia.id}?q=${q}&t=${at}`, activeMedia.title, `Streaming · ${lbl}`, activeMedia.codec, 0, autoplay);
+      loadVideo(`/api/bridge/stream/${activeMedia.id}?q=${q}&t=${at}&r=${Date.now()}`, activeMedia.title, `Streaming · ${lbl}`, activeMedia.codec, 0, autoplay);
     }
   } else if (activeMedia.type === 'lib') {
     if (val === 'auto' || val === 'original') {
@@ -855,7 +855,7 @@ function startMediaPlayback(at = 0, autoplay = true) {
       loadVideo(activeMedia.streamUrl, activeMedia.title, `Library · ${val === 'original' ? 'Original' : 'Auto'}`, activeMedia.codec || '', at, autoplay);
     } else {
       activeMedia.offsetSec = at;
-      loadVideo(`/api/lib/stream/${activeMedia.id}?q=${val}&t=${at}`, activeMedia.title, `Library · ${val}p`, 'FFmpeg', 0, autoplay);
+      loadVideo(`/api/lib/stream/${activeMedia.id}?q=${val}&t=${at}&r=${Date.now()}`, activeMedia.title, `Library · ${val}p`, 'FFmpeg', 0, autoplay);
     }
   }
 }
@@ -2211,6 +2211,11 @@ const curMusicTrack = () => M.queue[M.i] || null;
 function isPipedMusicTrack(t) {
   return Boolean(t && t.url && t.url.includes('/api/bridge/stream/'));
 }
+function syncMusicNativeLoop() {
+  const t = curMusicTrack();
+  // Native gapless loop for local/direct audio; keep false for piped streams so `ended` triggers a fresh pipe reload
+  musicAudio.loop = Boolean(M.repeat === 'one' && M.mode === 'real' && t && !isPipedMusicTrack(t));
+}
 function buildPipedAudioUrl(baseUrl, startSec = 0) {
   const u = new URL(baseUrl, location.origin);
   u.searchParams.set('audio', '1');
@@ -2276,11 +2281,20 @@ function loadMusicAt(i, startSec = 0) {
       try { musicAudio.currentTime = seekStart; } catch {}
       $('#mLabel').textContent = t.source === 'stream' ? 'Streaming' : 'Now playing';
     }
+    syncMusicNativeLoop();
     musicAudio.playbackRate = +$('#mSpeed').value || 1;
-    musicAudio.play().catch(() => toast('Could not play this audio track'));
+    musicAudio.play().catch(err => {
+      if (err && err.name === 'AbortError') return;
+      const onReady = () => {
+        musicAudio.removeEventListener('canplay', onReady);
+        if (M.playing) musicAudio.play().catch(() => {});
+      };
+      musicAudio.addEventListener('canplay', onReady, { once: true });
+    });
   } else {
     mOffsetSec = 0;
     M.mode = 'synth';
+    syncMusicNativeLoop();
     startMusicSynth(t.seed || 1);
     $('#mSeek').disabled = true;
     $('#mSpeed').disabled = true;
@@ -2491,14 +2505,16 @@ $('#mShuffle')?.addEventListener('click', e => {
   e.currentTarget.setAttribute('aria-pressed', String(M.shuffle));
 });
 $('#mRepeat')?.addEventListener('click', e => {
-  M.repeat = { off: 'all', all: 'one', one: 'off' }[M.repeat];
+  // First click immediately enables looping the current track (Repeat: one), then Repeat: all, then off
+  M.repeat = { off: 'one', one: 'all', all: 'off' }[M.repeat];
+  syncMusicNativeLoop();
   const b = e.currentTarget;
   b.dataset.repeat = M.repeat;
   b.classList.toggle('on', M.repeat !== 'off');
   b.setAttribute('aria-pressed', String(M.repeat !== 'off'));
   b.setAttribute('aria-label', 'Repeat: ' + M.repeat);
-  b.title = 'Repeat: ' + M.repeat;
-  toast('Repeat: ' + M.repeat);
+  b.title = M.repeat === 'one' ? 'Loop current track (Repeat: one)' : (M.repeat === 'all' ? 'Loop all tracks (Repeat: all)' : 'Repeat: off');
+  toast(M.repeat === 'one' ? 'Loop current track (1)' : (M.repeat === 'all' ? 'Loop all tracks' : 'Loop off'));
 });
 $('#mVol')?.addEventListener('input', e => {
   mVol = +e.target.value;
