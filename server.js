@@ -75,7 +75,7 @@ function createApp(options = {}) {
 
   const library = createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr });
   const music = createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventHub, log });
-  const bridge = createBridgeModule({ toolManager, jobLimiter, rateLimit: apiRateLimit, log, getConfig, abr });
+  const bridge = createBridgeModule({ baseDir, toolManager, jobLimiter, rateLimit: apiRateLimit, eventHub, log, getConfig, abr });
   const downloader = createDownloaderModule({
     baseDir,
     getConfig,

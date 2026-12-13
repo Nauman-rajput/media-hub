@@ -199,3 +199,83 @@ test('Music API: tracks, Range 206 audio streaming, favorites, playlists (delete
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Recent streams API persists video & audio streams across server restarts and blocks public mode', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-recent-'));
+  let server1 = null;
+  let server2 = null;
+  let pubServer = null;
+  try {
+    // 1. First server session: save video + audio recent streams
+    const app1 = createApp({ baseDir: tmp, quiet: true, noSaveConfig: true, config: { mode: 'local', lanAccess: false } });
+    server1 = app1.server;
+    await new Promise(r => server1.listen(0, '127.0.0.1', r));
+    const port1 = server1.address().port;
+
+    const syncVid = await req(port1, {
+      method: 'POST',
+      path: '/api/bridge/recent',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'video',
+        items: [
+          { url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', title: 'Me at the zoo', duration: 19 },
+          { url: 'javascript:alert(1)', title: 'Bad URL' },
+        ],
+      }),
+    });
+    assert.equal(syncVid.status, 200);
+    const syncAud = await req(port1, {
+      method: 'POST',
+      path: '/api/bridge/recent',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'audio',
+        items: [
+          { url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw', title: 'Me at the zoo', artist: 'jawed', duration: 19 },
+        ],
+      }),
+    });
+    assert.equal(syncAud.status, 200);
+    await new Promise(r => server1.close(r));
+    server1 = null;
+
+    // 2. Second server session (fresh restart): confirm both video & audio survived on disk
+    const app2 = createApp({ baseDir: tmp, quiet: true, noSaveConfig: true, config: { mode: 'local', lanAccess: false } });
+    server2 = app2.server;
+    await new Promise(r => server2.listen(0, '127.0.0.1', r));
+    const port2 = server2.address().port;
+
+    const getRes = await req(port2, { path: '/api/bridge/recent' });
+    assert.equal(getRes.status, 200);
+    const snap = JSON.parse(getRes.body.toString('utf8'));
+    assert.equal(snap.video.length, 1);
+    assert.equal(snap.video[0].title, 'Me at the zoo');
+    assert.equal(snap.audio.length, 1);
+    assert.equal(snap.audio[0].artist, 'jawed');
+
+    // 3. Clear only audio: video stays intact
+    const delAud = await req(port2, {
+      method: 'DELETE',
+      path: '/api/bridge/recent?kind=audio',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'audio' }),
+    });
+    assert.equal(delAud.status, 200);
+    const afterDel = JSON.parse(delAud.body.toString('utf8'));
+    assert.equal(afterDel.audio.length, 0);
+    assert.equal(afterDel.video.length, 1);
+
+    // 4. Public mode blocks /api/bridge/recent
+    const pubApp = createApp({ baseDir: tmp, quiet: true, noSaveConfig: true, config: { mode: 'public', publicToken: '' } });
+    pubServer = pubApp.server;
+    await new Promise(r => pubServer.listen(0, '127.0.0.1', r));
+    const pubRes = await req(pubServer.address().port, { path: '/api/bridge/recent' });
+    assert.equal(pubRes.status, 403);
+  } finally {
+    if (server1) await new Promise(r => server1.close(r));
+    if (server2) await new Promise(r => server2.close(r));
+    if (pubServer) await new Promise(r => pubServer.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

@@ -141,6 +141,9 @@ const API = {
   audit: () => reqJson('/api/audit'),
   resolve: url => reqJson('/api/bridge/resolve', { method: 'POST', body: JSON.stringify({ url }) }),
   resolveAudio: url => reqJson('/api/bridge/resolve', { method: 'POST', body: JSON.stringify({ url, audioOnly: true }) }),
+  recentStreams: () => reqJson('/api/bridge/recent'),
+  syncRecentStreams: (kind, items) => reqJson('/api/bridge/recent', { method: 'POST', body: JSON.stringify({ kind, items }) }),
+  clearRecentStreams: kind => reqJson(`/api/bridge/recent?kind=${encodeURIComponent(kind)}`, { method: 'DELETE', body: JSON.stringify({ kind }) }),
   musicTracks: (refresh = false) => reqJson(`/api/music/tracks${refresh ? '?refresh=1' : ''}`),
   musicFav: (trackId, action) => reqJson('/api/music/favorites', { method: 'POST', body: JSON.stringify({ trackId, action }) }),
   musicHistory: (trackId, position, completed = false) => reqJson('/api/music/history', { method: 'POST', body: JSON.stringify({ trackId, position, completed }) }),
@@ -1026,10 +1029,11 @@ $('#streamForm').addEventListener('submit', async e => {
     activeMedia.autoQ = autoQuality;
     const prevIdx = recent.findIndex(x => x.url === url);
     if (prevIdx >= 0) recent.splice(prevIdx, 1);
-    recent.unshift({ url, title: r.title, host: new URL(url).hostname });
-    recent.splice(12);
+    recent.unshift({ url, title: r.title, host: new URL(url).hostname, duration: Number(r.duration) || 0, playedAt: Date.now() });
+    recent.splice(16);
     store.set('recent', recent);
     renderRecent();
+    if (!$('#view-overview').hidden) renderOverview();
 
     startMediaPlayback(0, true);
     toast(isAbrMode() ? `Adaptive stream ready (${activeQualityValue()}p)` : 'Stream ready');
@@ -1160,7 +1164,13 @@ $('#fileInput').addEventListener('change', e => {
   const f = e.target.files[0];
   if (f) { teardownAbr(); activeMedia = null; loadVideo(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, ''), 'Local file', ''); }
 });
-$('#clearRecent').addEventListener('click', () => { recent.length = 0; store.set('recent', recent); renderRecent(); });
+$('#clearRecent').addEventListener('click', () => {
+  recent.length = 0;
+  store.set('recent', recent);
+  renderRecent();
+  if (!$('#view-overview').hidden) renderOverview();
+  API.clearRecentStreams('video').catch(() => {});
+});
 $('#playBtn').addEventListener('click', () => video.paused ? video.play().catch(() => {}) : video.pause());
 video.addEventListener('click', () => $('#playBtn').click());
 video.addEventListener('dblclick', () => $('#fsBtn').click());
@@ -1907,19 +1917,31 @@ function renderOverview() {
   $('#ovStreams').textContent = activeStream;
   $('#ovDl').textContent = runningDl;
   $('#ovLib').textContent = videos.length + M.libraryTracks.length;
-  $('#ovRecent').innerHTML = recent.length
-    ? recent.slice(0, 4).map((r, i) => `<button type="button" class="recent-row" data-recent="${i}" title="${esc(r.title)}">
-        <span class="recent-badge" style="--h:${(i * 61) % 360}">${icon('play')}</span>
-        <span class="recent-copy"><b>${esc(r.title)}</b><span class="muted">${esc(r.host || '')}</span></span>
-        <span class="recent-cta">Play →</span>
+  const combinedRecent = [
+    ...recent.map((r, i) => ({ ...r, kind: 'video', idx: i, _t: r.playedAt || (recent.length - i) })),
+    ...musicRecent.map((r, i) => ({ ...r, kind: 'audio', idx: i, _t: r.playedAt || (musicRecent.length - i) })),
+  ].sort((a, b) => (b._t || 0) - (a._t || 0)).slice(0, 4);
+
+  $('#ovRecent').innerHTML = combinedRecent.length
+    ? combinedRecent.map((r, i) => `<button type="button" class="recent-row" data-recent-kind="${r.kind}" data-recent="${r.idx}" title="${esc(r.title)}">
+        <span class="recent-badge" style="--h:${(i * 61 + (r.kind === 'audio' ? 28 : 0)) % 360}">${icon(r.kind === 'audio' ? 'music' : 'play')}</span>
+        <span class="recent-copy"><b>${esc(r.title)}</b><span class="muted">${esc(r.kind === 'audio' ? (r.artist || r.host || 'Audio stream') : (r.host || 'Video stream'))}</span></span>
+        <span class="recent-cta">${r.kind === 'audio' ? 'Listen →' : 'Play →'}</span>
       </button>`).join('')
-    : '<p class="muted">Nothing streamed yet. Open the Player and paste a link.</p>';
-  $$('[data-recent]').forEach(b => b.addEventListener('click', () => {
-    const item = recent[b.dataset.recent];
-    if (!item) return;
-    location.hash = '#player';
-    $('#streamUrl').value = item.url;
-    $('#streamForm').requestSubmit();
+    : '<p class="muted">Nothing streamed yet. Open the Player or Music and paste a link.</p>';
+  $$('[data-recent]', $('#ovRecent')).forEach(b => b.addEventListener('click', () => {
+    const kind = b.dataset.recentKind;
+    const item = kind === 'audio' ? musicRecent[+b.dataset.recent] : recent[+b.dataset.recent];
+    if (!item?.url) return;
+    if (kind === 'audio') {
+      location.hash = '#music';
+      $('#musicUrl').value = item.url;
+      $('#musicForm').requestSubmit();
+    } else {
+      location.hash = '#player';
+      $('#streamUrl').value = item.url;
+      $('#streamForm').requestSubmit();
+    }
   }));
 }
 
@@ -2106,7 +2128,12 @@ const M = {
   playlists: [],
   activePlaylistId: null,
 };
-let musicRecent = store.get('musicRecent', []);
+const rawMusicRecent = store.get('musicRecent', []);
+let musicRecent = [];
+for (const item of Array.isArray(rawMusicRecent) ? rawMusicRecent : []) {
+  if (item?.url && !musicRecent.some(x => x.url === item.url)) musicRecent.push(item);
+}
+if (musicRecent.length !== (Array.isArray(rawMusicRecent) ? rawMusicRecent.length : 0)) store.set('musicRecent', musicRecent);
 const musicAudio = new Audio();
 musicAudio.preload = 'auto';
 musicAudio.crossOrigin = 'anonymous';
@@ -2660,6 +2687,8 @@ $('#clearMusicRecent')?.addEventListener('click', () => {
   musicRecent = [];
   store.set('musicRecent', musicRecent);
   renderMusicRecent();
+  if (!$('#view-overview').hidden) renderOverview();
+  API.clearRecentStreams('audio').catch(() => {});
 });
 
 $('#openLibAudios')?.addEventListener('click', () => {
@@ -2894,11 +2923,12 @@ $('#musicForm')?.addEventListener('submit', async e => {
     let host = '';
     try { host = new URL(url).hostname; } catch {}
     musicRecent = [
-      { url, title: streamTrack.title, artist: streamTrack.artist, host, duration: streamTrack.duration },
+      { url, title: streamTrack.title, artist: streamTrack.artist, host, duration: streamTrack.duration, playedAt: Date.now() },
       ...musicRecent.filter(x => x.url !== url),
     ].slice(0, 16);
     store.set('musicRecent', musicRecent);
     renderMusicRecent();
+    if (!$('#view-overview').hidden) renderOverview();
 
     M.queue = [streamTrack];
     loadMusicAt(0, 0);
@@ -3094,6 +3124,39 @@ function vizLoop(ts) {
 }
 requestAnimationFrame(vizLoop);
 
+function applyRecentSnapshot(snap) {
+  if (!snap || typeof snap !== 'object') return;
+  if (Array.isArray(snap.video)) {
+    recent.length = 0;
+    snap.video.forEach(item => { if (item?.url) recent.push(item); });
+    store.set('recent', recent);
+    renderRecent();
+  }
+  if (Array.isArray(snap.audio)) {
+    musicRecent = snap.audio.filter(item => item?.url);
+    store.set('musicRecent', musicRecent);
+    renderMusicRecent();
+  }
+  if (!$('#view-overview').hidden) renderOverview();
+}
+
+async function loadRecentStreams() {
+  try {
+    let snap = await API.recentStreams();
+    const serverVideos = Array.isArray(snap?.video) ? snap.video : [];
+    const serverAudios = Array.isArray(snap?.audio) ? snap.audio : [];
+    const missingVideos = recent.filter(x => x?.url && !serverVideos.some(s => s.url === x.url));
+    const missingAudios = musicRecent.filter(x => x?.url && !serverAudios.some(s => s.url === x.url));
+    if (missingVideos.length) {
+      snap = await API.syncRecentStreams('video', missingVideos).catch(() => snap);
+    }
+    if (missingAudios.length) {
+      snap = await API.syncRecentStreams('audio', missingAudios).catch(() => snap);
+    }
+    applyRecentSnapshot(snap);
+  } catch {}
+}
+
 let sseConn = null;
 async function bootData() {
   try {
@@ -3140,7 +3203,7 @@ async function bootData() {
     return false;
   }
 
-  await Promise.all([loadLibrary(), loadMusicLibrary(false), loadTools(false), renderAudit()]);
+  await Promise.all([loadLibrary(), loadMusicLibrary(false), loadRecentStreams(), loadTools(false), renderAudit()]);
   if (sseConn) sseConn.close();
   sseConn = API.events(msg => {
     if (msg.type === 'snapshot') {
@@ -3163,6 +3226,8 @@ async function bootData() {
     } else if (msg.type === 'music-library-changed') {
       loadMusicLibrary(true);
       toast('New audio track added to Library');
+    } else if (msg.type === 'recent-streams-changed' && msg.recent) {
+      applyRecentSnapshot(msg.recent);
     } else if (msg.type === 'lan-devices' && Array.isArray(msg.devices)) {
       lanDevices = msg.devices;
       renderLanDevices();

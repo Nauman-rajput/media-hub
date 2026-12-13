@@ -5,6 +5,7 @@ download-history.json
 library-history.json
 library-favorites.json
 music-store.json
+recent-streams.json
 thumbnails/
 
 # OS & editor files

@@ -3,13 +3,21 @@
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const remoteStream = require('./remote-stream');
+const { createRecentStreamStore } = require('./recent-store');
 const { assertSafeUrl, openPinnedHttp } = require('../../core/net');
 const { json, readJsonBody } = require('../../core/http');
 
 const QUALITY_HEIGHTS = { '1080': 1080, '720': 720, '480': 480, '360': 360 };
 
-function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}, getConfig = () => ({}), abr = null }) {
+function createBridgeModule({ baseDir = null, toolManager, jobLimiter, rateLimit, eventHub = null, log = () => {}, getConfig = () => ({}), abr = null }) {
   const sessions = new Map();
+  const recentStore = createRecentStreamStore(baseDir);
+
+  function broadcastRecent() {
+    if (eventHub && getConfig().mode !== 'public') {
+      eventHub.broadcast({ type: 'recent-streams-changed', recent: recentStore.getAll() });
+    }
+  }
 
   function saveSession(resolved) {
     const id = crypto.randomBytes(10).toString('hex');
@@ -121,6 +129,38 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
     const pathname = u.pathname;
     const method = req.method || 'GET';
 
+    if (pathname === '/api/bridge/recent') {
+      if (getConfig().mode === 'public') {
+        return json(res, 403, { error: 'Disabled in public mode.' });
+      }
+      if (method === 'GET') {
+        return json(res, 200, recentStore.getAll());
+      }
+      if (method === 'POST') {
+        const body = await readJsonBody(req);
+        const kind = body.kind === 'audio' ? 'audio' : 'video';
+        const items = Array.isArray(body.items) ? body.items : (body.item ? [body.item] : []);
+        const snapshot = recentStore.merge(kind, items);
+        broadcastRecent();
+        return json(res, 200, { ok: true, ...snapshot });
+      }
+      if (method === 'DELETE') {
+        const qKind = u.searchParams.get('kind');
+        let bodyKind = '';
+        try {
+          const body = await readJsonBody(req);
+          bodyKind = String(body.kind || '');
+        } catch {}
+        const kind = ['video', 'audio', 'all'].includes(qKind)
+          ? qKind
+          : (['video', 'audio', 'all'].includes(bodyKind) ? bodyKind : 'all');
+        const snapshot = recentStore.clear(kind);
+        broadcastRecent();
+        return json(res, 200, { ok: true, ...snapshot });
+      }
+      return json(res, 405, { error: 'Method not allowed.' });
+    }
+
     if (method === 'POST' && pathname === '/api/bridge/resolve') {
       if (!rateLimit(`resolve:${ctx.peerIp}`)) {
         return json(res, 429, { error: 'Rate limit exceeded. Try again shortly.' });
@@ -156,10 +196,23 @@ function createBridgeModule({ toolManager, jobLimiter, rateLimit, log = () => {}
         : (resolved.mode === 'direct' || (picked && !picked.audioUrl && !picked.isHls && (picked.ext === 'mp4' || picked.ext === 'webm')));
       log(`[STREAM] Resolved "${resolved.title}" (${resolved.mode}, ${audioOnly ? 'audio' : (isDirectPlayable ? 'direct' : 'ffmpeg')})`);
 
+      const finalTitle = resolved.title || resolved.host || (audioOnly ? 'Online audio stream' : 'Online stream');
+      const finalArtist = resolved.uploader || resolved.host || 'Online stream';
+      if (getConfig().mode !== 'public') {
+        recentStore.add(audioOnly ? 'audio' : 'video', {
+          url: rawUrl,
+          title: finalTitle,
+          artist: audioOnly ? finalArtist : '',
+          host: parsed.hostname,
+          duration: resolved.duration || 0,
+        });
+        broadcastRecent();
+      }
+
       return json(res, 200, {
         id,
-        title: resolved.title || resolved.host || (audioOnly ? 'Online audio stream' : 'Online stream'),
-        artist: resolved.uploader || resolved.host || 'Online stream',
+        title: finalTitle,
+        artist: finalArtist,
         mode: resolved.mode,
         audioOnly,
         directPlayable: Boolean(isDirectPlayable),

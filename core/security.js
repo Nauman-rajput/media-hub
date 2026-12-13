@@ -97,6 +97,7 @@ function checkAccess(req, pathname, { getConfig, auth }) {
       pathname.startsWith('/api/dl/') ||
       pathname.startsWith('/api/lib/') ||
       pathname.startsWith('/api/music/') ||
+      pathname === '/api/bridge/recent' ||
       pathname === '/api/settings' ||
       pathname === '/api/audit'
     ) {
