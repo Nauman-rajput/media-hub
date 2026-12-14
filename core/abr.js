@@ -1,5 +1,5 @@
-const { spawn } = require('child_process');
-const path = require('path');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
 
 const SEG_DURATION = 2;
 const MAX_CACHE_AHEAD_SEGS = 6;
@@ -87,6 +87,7 @@ function createAbrManager({
   selectRemoteStreams,
   assertSafeRemoteUrl,
   getMaxStreams,
+  getExternalStreams = () => 0,
   log,
   options = {},
 }) {
@@ -96,7 +97,10 @@ function createAbrManager({
   function withSessionLock(sessionKey, fn) {
     const prev = sessionLocks.get(sessionKey) || Promise.resolve();
     const run = prev.then(fn, fn);
-    const cleanup = run.finally(() => {
+    // Derived from run with rejection swallowed so the lock entry itself never
+    // becomes an unhandled rejection when fn fails (run's rejection still
+    // propagates to the awaiting getSegment caller).
+    const cleanup = run.catch(() => {}).finally(() => {
       if (sessionLocks.get(sessionKey) === cleanup) sessionLocks.delete(sessionKey);
     });
     sessionLocks.set(sessionKey, cleanup);
@@ -181,9 +185,22 @@ function createAbrManager({
 
   function evictExcessProducers(keepKey) {
     const limit = Math.max(1, Number(getMaxStreams?.() || 1));
-    if (sessions.size < limit) return;
+    const external = Math.max(0, Number(getExternalStreams?.() || 0));
+    const allowed = Math.max(0, limit - external);
+    if (allowed === 0) {
+      for (const [key, prod] of [...sessions.entries()]) {
+        if (key === keepKey) continue;
+        sessions.delete(key);
+        destroyProducer(prod, 'Replaced by a newer stream.');
+      }
+      if (external >= limit) {
+        throw Object.assign(new Error('Max concurrent streams reached.'), { statusCode: 429 });
+      }
+      return;
+    }
+    if (sessions.size < allowed) return;
     const ordered = [...sessions.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-    while (sessions.size >= limit && ordered.length) {
+    while (sessions.size >= allowed && ordered.length) {
       const [key, prod] = ordered.shift();
       if (key === keepKey) continue;
       sessions.delete(key);

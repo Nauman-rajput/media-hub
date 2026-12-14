@@ -109,3 +109,123 @@ test('Setup analyzer detects sibling video folders, video counts, and tool locat
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Range streaming supports RFC 9110 suffix-byte ranges and rejects invalid suffix ranges', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { sendRangeFile } = require('../core/range');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'media-hub-range-'));
+  const sample = path.join(tmp, 'sample.mp3');
+  fs.writeFileSync(sample, Buffer.from('0123456789'));
+  const srv = http.createServer((req, res) => sendRangeFile(req, res, sample));
+
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  const fetchRange = (range) => new Promise((resolve, reject) => {
+    http.get({ hostname: '127.0.0.1', port, path: '/', headers: { Range: range } }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    }).on('error', reject);
+  });
+
+  try {
+    const suffix = await fetchRange('bytes=-4');
+    assert.equal(suffix.status, 206);
+    assert.equal(suffix.headers['content-range'], 'bytes 6-9/10');
+    assert.equal(suffix.body, '6789');
+
+    const zeroSuffix = await fetchRange('bytes=-0');
+    assert.equal(zeroSuffix.status, 416);
+  } finally {
+    await new Promise(r => srv.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('ABR parser extracts fMP4 boxes/codec MIME and enforces combined stream cap', async () => {
+  const { parseTopLevelBoxes, extractMimeFromInit, createAbrManager, QUALITY_PRESETS } = require('../core/abr');
+  const box = (type, payload) => {
+    const b = Buffer.alloc(8 + payload.length);
+    b.writeUInt32BE(b.length, 0);
+    b.write(type, 4, 4, 'ascii');
+    payload.copy(b, 8);
+    return b;
+  };
+  const avcC = box('avcC', Buffer.from([1, 0x64, 0x00, 0x28, 0xff, 0xe1, 0, 0, 0]));
+  const init = Buffer.concat([box('ftyp', Buffer.from('isom0000')), box('moov', avcC)]);
+  assert.equal(extractMimeFromInit(init), 'video/mp4; codecs="avc1.640028"');
+
+  const state = { pending: Buffer.alloc(0) };
+  const seen = [];
+  const moof = box('moof', Buffer.from([1, 2, 3, 4]));
+  const mdat = box('mdat', Buffer.from([5, 6, 7, 8]));
+  parseTopLevelBoxes(state, Buffer.concat([init.subarray(0, 5)]), (t) => seen.push(t));
+  assert.deepEqual(seen, []);
+  parseTopLevelBoxes(state, Buffer.concat([init.subarray(5), moof, mdat]), (t) => seen.push(t));
+  assert.deepEqual(seen, ['ftyp', 'moov', 'moof', 'mdat']);
+
+  const abr = createAbrManager({
+    tool: () => 'ffmpeg',
+    presets: QUALITY_PRESETS,
+    buildFfmpegHeaders: () => '',
+    selectRemoteStreams: () => ({ videoUrl: 'https://example.com/v.mp4' }),
+    assertSafeRemoteUrl: async u => new URL(u),
+    getMaxStreams: () => 2,
+    getExternalStreams: () => 2,
+    log: () => {},
+    options: { skipDns: true },
+  });
+  await assert.rejects(
+    () => abr.getSegment({ sessionKey: 'k1', entry: { id: '1', mode: 'direct', directUrl: 'https://example.com/v.mp4' }, quality: '720', segIndex: 0 }),
+    err => err.statusCode === 429
+  );
+});
+
+test('Downloader file resolver enforces symlink confinement and media/thumbnail allowlists', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dlCore = require('../modules/downloader/downloader-core');
+
+  await assert.rejects(() => dlCore.assertSafeDownloadUrl('http://100.64.0.1/file'), /Local or private/i);
+  await assert.rejects(() => dlCore.assertSafeDownloadUrl('http://[::ffff:7f00:1]/file'), /Local or private/i);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'media-hub-dl-'));
+  const dlDir = path.join(tmp, 'downloads');
+  const thumbDir = path.join(tmp, 'thumbs');
+  fs.mkdirSync(dlDir, { recursive: true });
+  fs.mkdirSync(thumbDir, { recursive: true });
+  const outsideSecret = path.join(tmp, 'secret.txt');
+  fs.writeFileSync(outsideSecret, 'top-secret');
+  fs.writeFileSync(path.join(dlDir, 'clip.mp4'), 'mp4data');
+  fs.writeFileSync(path.join(dlDir, 'notes.txt'), 'not-media');
+  fs.writeFileSync(path.join(thumbDir, 'thumb.jpg'), 'jpgdata');
+
+  // Attempt symlink creation (may fail without Developer Mode/admin on Windows)
+  let symlinkCreated = false;
+  try {
+    fs.symlinkSync(outsideSecret, path.join(dlDir, 'escape.mp4'), 'file');
+    symlinkCreated = true;
+  } catch {}
+
+  try {
+    const mgr = dlCore.createDownloadManager({
+      baseDirectory: tmp,
+      historyFile: path.join(tmp, 'hist.json'),
+      getConfig: () => ({ downloadFolder: dlDir, thumbnailFolder: thumbDir }),
+    });
+    assert.ok(mgr.resolveDownloadFile('clip.mp4'));
+    assert.equal(mgr.resolveDownloadFile('notes.txt'), null, 'Non-media file must be rejected');
+    assert.equal(mgr.resolveDownloadFile('../secret.txt'), null, 'Parent traversal must be rejected');
+    assert.equal(mgr.resolveThumbnailFile('clip.mp4'), null, 'Non-image file must be rejected for thumbnail endpoint');
+    assert.ok(mgr.resolveThumbnailFile('thumb.jpg'));
+    if (symlinkCreated) {
+      assert.equal(mgr.resolveDownloadFile('escape.mp4'), null, 'Symlink inside download root must be rejected');
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

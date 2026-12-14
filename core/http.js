@@ -100,11 +100,18 @@ function sendStatic(req, res, publicDir, pathname) {
     'ETag': etag,
     'Cache-Control': (ext === '.html' || ext === '.css' || ext === '.js') ? 'no-cache' : 'public, max-age=3600',
   });
-  if ((req.method || 'GET').toUpperCase() === 'HEAD') {
+  if ((req.method || 'GET').toUpperCase() === 'HEAD' || stat.size === 0) {
     res.end();
     return true;
   }
-  fs.createReadStream(full).pipe(res);
+  const stream = fs.createReadStream(full);
+  stream.on('error', () => {
+    if (!res.writableEnded) res.destroy();
+  });
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  stream.pipe(res);
   return true;
 }
 

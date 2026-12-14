@@ -278,7 +278,7 @@ function createBridgeModule({ baseDir = null, toolManager, jobLimiter, rateLimit
         return true;
       } catch (err) {
         if (err.name === 'AbortError' || res.destroyed) return true;
-        return json(res, 422, { error: err.message || 'Unable to generate ABR segment.' });
+        return json(res, err.statusCode || 422, { error: err.message || 'Unable to generate ABR segment.' });
       }
     }
 
