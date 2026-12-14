@@ -704,7 +704,12 @@ body.splash-active{overflow:hidden}
 .seg-sm{padding:2px;max-width:100%}
 .seg-sm .seg-btn{padding:5px 11px;font-size:12px}
 .track-list{display:grid;gap:4px}
-.track{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto auto;gap:var(--s3);align-items:center;padding:9px var(--s3);border-radius:var(--r2);text-align:left;width:100%;border:1px solid transparent;background:transparent;transition:var(--ease);cursor:pointer}
+.track{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto auto;gap:var(--s3);align-items:center;padding:9px var(--s3);border-radius:var(--r2);text-align:left;width:100%;border:1px solid transparent;background:transparent;transition:var(--ease);cursor:pointer}
+.track-thumb{position:relative;width:40px;height:40px;border-radius:9px;overflow:hidden;background:var(--panel-raised);border:1px solid var(--border-soft);display:grid;place-items:center;flex:none}
+.track-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;z-index:1}
+.track.current .track-thumb{border-color:var(--gold);box-shadow:0 0 10px rgb(237 184 119/.32)}
+.track.current .track-thumb img{opacity:.38}
+.track-thumb .idx{position:relative;z-index:2}
 .track:hover{background:var(--panel-raised)}
 .track.current{background:var(--gold-wash);border-color:var(--gold)}
 .track-meta{min-width:0}
@@ -737,7 +742,8 @@ body.splash-active{overflow:hidden}
   .stage-info h2{font-size:var(--t20)}
   .music-filter-bar{width:100%}
   .music-search{flex:1 1 160px;width:auto}
-  .track{grid-template-columns:24px minmax(0,1fr) auto auto}
+  .track{grid-template-columns:36px minmax(0,1fr) auto auto}
+  .track-thumb{width:36px;height:36px}
   .track .badge{display:none}
 }
 @media(max-width:560px){

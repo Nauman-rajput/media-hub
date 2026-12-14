@@ -229,3 +229,30 @@ test('Downloader file resolver enforces symlink confinement and media/thumbnail 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Audio downloads enable thumbnail saving, metadata, and cover-art embedding by default', () => {
+  const os = require('node:os');
+  const path = require('node:path');
+  const dlCore = require('../modules/downloader/downloader-core');
+  const tmpDir = os.tmpdir();
+  const fakeFfmpeg = process.execPath; // any existing file satisfies fs.existsSync
+
+  for (const fmt of ['mp3', 'm4a', 'flac', 'opus']) {
+    const opt = dlCore.normalizeJobOptions({ mode: 'audio', container: fmt });
+    assert.equal(opt.saveThumbnail, true, `${fmt} should save thumbnail by default`);
+    assert.equal(opt.embedThumbnail, true, `${fmt} should embed thumbnail by default`);
+    const args = dlCore.buildYtDlpArgs({ ...opt, url: 'https://example.com/v' }, tmpDir, { ffmpeg: fakeFfmpeg }, path.join(tmpDir, 'thumbs'));
+    assert.ok(args.includes('--write-thumbnail'), `${fmt} args should include --write-thumbnail`);
+    assert.ok(args.includes('--convert-thumbnails') && args.includes('jpg'), `${fmt} args should convert thumbnail to jpg`);
+    assert.ok(args.includes('--embed-thumbnail'), `${fmt} args should include --embed-thumbnail`);
+    assert.ok(args.includes('--add-metadata'), `${fmt} args should include --add-metadata`);
+  }
+
+  // WAV cannot embed cover art, so embedThumbnail stays false while still saving external jpg thumbnail
+  const wavOpt = dlCore.normalizeJobOptions({ mode: 'audio', container: 'wav' });
+  assert.equal(wavOpt.saveThumbnail, true);
+  assert.equal(wavOpt.embedThumbnail, false);
+  const wavArgs = dlCore.buildYtDlpArgs({ ...wavOpt, url: 'https://example.com/v' }, tmpDir, { ffmpeg: fakeFfmpeg }, path.join(tmpDir, 'thumbs'));
+  assert.ok(wavArgs.includes('--write-thumbnail'));
+  assert.ok(!wavArgs.includes('--embed-thumbnail'));
+});

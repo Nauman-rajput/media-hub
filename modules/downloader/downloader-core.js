@@ -12,6 +12,7 @@ const { isBlockedIPv4, isBlockedRemoteIP, assertSafeUrl } = require('../../core/
 
 const VIDEO_CONTAINERS = new Set(['mkv', 'mp4', 'webm']);
 const AUDIO_CONTAINERS = new Set(['mp3', 'm4a', 'opus', 'flac', 'wav']);
+const EMBED_THUMB_CONTAINERS = new Set(['mkv', 'mp4', 'mp3', 'm4a', 'opus', 'flac']);
 const QUALITY_HEIGHTS = new Set(['2160', '1440', '1080', '720', '480', '360', '240', '144']);
 const MEDIA_EXT_RE = /\.(mp4|m4v|webm|ogv|mov|mkv|avi|wmv|flv|ts|m2ts|mpg|mpeg|3gp|mp3|m4a|aac|opus|ogg|wav|flac)$/i;
 const THUMB_EXT_ORDER = ['.jpg', '.jpeg', '.png', '.webp'];
@@ -152,7 +153,9 @@ function normalizeJobOptions(input = {}) {
 
   const subtitles = Boolean(input.subtitles);
   const saveThumbnail = input.saveThumbnail !== undefined ? Boolean(input.saveThumbnail) : true;
-  const embedThumbnail = Boolean(input.embedThumbnail);
+  const embedThumbnail = input.embedThumbnail !== undefined
+    ? Boolean(input.embedThumbnail)
+    : (mode === 'audio' && EMBED_THUMB_CONTAINERS.has(container));
   const playlist = Boolean(input.playlist);
   let playlistItems = '';
   if (playlist && typeof input.playlistItems === 'string' && input.playlistItems.trim()) {
@@ -232,7 +235,7 @@ function buildYtDlpArgs(job, targetFolder, tools, thumbFolder = '') {
   args.push('-f', formatSelector);
 
   if (job.mode === 'audio') {
-    args.push('-x', '--audio-format', job.container, '--audio-quality', '0');
+    args.push('-x', '--audio-format', job.container, '--audio-quality', '0', '--add-metadata');
   } else {
     args.push('--merge-output-format', job.container);
   }
@@ -251,7 +254,7 @@ function buildYtDlpArgs(job, targetFolder, tools, thumbFolder = '') {
     }
   }
 
-  if (job.embedThumbnail && (job.container === 'mkv' || job.container === 'mp4' || job.container === 'mp3' || job.container === 'm4a')) {
+  if (job.embedThumbnail && EMBED_THUMB_CONTAINERS.has(job.container)) {
     args.push('--embed-thumbnail');
   }
 
@@ -1096,12 +1099,13 @@ function createDownloadManager(options = {}) {
   }
 
   function resolveThumbnailFile(relativePath) {
-    const thumbRoot = getThumbnailRoot();
-    const thumbCandidate = resolveInside(thumbRoot, relativePath, { allowedExts: THUMB_EXT_ORDER });
-    if (thumbCandidate) return thumbCandidate;
-    const dlRoot = getDownloadRoot();
-    if (dlRoot !== thumbRoot) {
-      return resolveInside(dlRoot, relativePath, { allowedExts: THUMB_EXT_ORDER });
+    const roots = [getThumbnailRoot(), getDownloadRoot('video'), getDownloadRoot('audio')];
+    const seen = new Set();
+    for (const rootDir of roots) {
+      if (!rootDir || seen.has(rootDir)) continue;
+      seen.add(rootDir);
+      const match = resolveInside(rootDir, relativePath, { allowedExts: THUMB_EXT_ORDER });
+      if (match) return match;
     }
     return null;
   }

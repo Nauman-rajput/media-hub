@@ -1605,6 +1605,8 @@ $('#dlForm').addEventListener('submit', async e => {
     quality: $('#dlQuality').value,
     container: $('#dlContainer').value,
     subtitles: dlMode === 'video' && $('#dlSubs').checked,
+    saveThumbnail: true,
+    embedThumbnail: dlMode === 'audio',
   };
   try {
     await API.startDownload(spec);
@@ -2846,8 +2848,9 @@ function renderMusicTracks() {
           ? `<button type="button" class="track-pl-btn" data-mpl-rem="${esc(t.id)}" title="Remove from ${esc(activePl.name)}" aria-label="Remove from playlist">−</button>`
           : `<button type="button" class="track-pl-btn" data-mpl-add="${esc(t.id)}" title="Add to ${esc(M.playlists[0].name)}" aria-label="Add to playlist">+</button>`)
         : '';
+      const thumbSrc = t.thumbUrl || `/api/music/thumb/${t.id}`;
       return `<div class="track ${isCurrent ? 'current' : ''}" data-mid="${esc(t.id)}" role="button" tabindex="0">
-        <span class="idx">${isCurrent ? `<span class="eqbars ${M.playing ? '' : 'off'}"><i></i><i></i><i></i><i></i></span>` : (idx + 1)}</span>
+        <span class="track-thumb"><img src="${esc(thumbSrc)}" alt="" loading="lazy"><span class="idx">${isCurrent ? `<span class="eqbars ${M.playing ? '' : 'off'}"><i></i><i></i><i></i><i></i></span>` : (idx + 1)}</span></span>
         <span class="track-meta"><b>${esc(t.title)}</b><span class="muted">${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''} · ${esc(t.source)}</span></span>
         <span class="badge">${esc(t.codec || t.source)}</span>
         <span class="muted">${t.duration ? fmt(t.duration) : '—'}</span>
@@ -2855,6 +2858,9 @@ function renderMusicTracks() {
       </div>`;
     }).join('')
     : '<div class="empty-state"><p>No local audio files found in your Audios folder yet.</p></div>';
+  $$('.track-thumb img', box).forEach(img => {
+    img.addEventListener('error', () => img.remove(), { once: true });
+  });
   return list.length;
 }
 
@@ -3001,6 +3007,8 @@ $('#mPrevDownload')?.addEventListener('click', async () => {
       quality: 'best',
       container: 'mp3',
       subtitles: false,
+      saveThumbnail: true,
+      embedThumbnail: true,
       title: mInspectedMeta?.title || '',
       thumbnail: mInspectedMeta?.thumbnail || '',
       uploader: mInspectedMeta?.uploader || '',
