@@ -30,6 +30,10 @@ const MIME = {
   '.ogg': 'audio/ogg',
   '.opus': 'audio/opus',
   '.vtt': 'text/vtt; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
 };
 
 function json(res, status, data) {

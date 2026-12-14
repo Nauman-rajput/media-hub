@@ -2,6 +2,7 @@
 
 const http = require('node:http');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { loadConfig, saveConfig } = require('./core/config');
@@ -93,6 +94,40 @@ function createApp(options = {}) {
     },
   });
 
+  function resolveUrduFontFile() {
+    const home = os.homedir();
+    const candidates = [
+      path.join(publicDir, 'fonts', 'JameelNooriNastaleeq.woff2'),
+      path.join(publicDir, 'fonts', 'JameelNooriNastaleeq.ttf'),
+      path.join(publicDir, 'fonts', 'Jameel Noori Nastaleeq.ttf'),
+    ];
+    if (process.platform === 'win32') {
+      const winDir = process.env.WINDIR || 'C:\\Windows';
+      const localApp = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+      candidates.push(
+        path.join(winDir, 'Fonts', 'Jameel Noori Nastaleeq.ttf'),
+        path.join(localApp, 'Microsoft', 'Windows', 'Fonts', 'Jameel Noori Nastaleeq.ttf'),
+      );
+    } else {
+      candidates.push(
+        '/usr/share/fonts/truetype/jameel-noori-nastaleeq/Jameel Noori Nastaleeq.ttf',
+        '/usr/local/share/fonts/Jameel Noori Nastaleeq.ttf',
+        path.join(home, '.local', 'share', 'fonts', 'Jameel Noori Nastaleeq.ttf'),
+        path.join(home, 'Library', 'Fonts', 'Jameel Noori Nastaleeq.ttf'),
+      );
+    }
+    for (const fp of candidates) {
+      try {
+        const st = fs.statSync(fp);
+        if (st.isFile() && st.size > 0) {
+          const ext = path.extname(fp).toLowerCase();
+          return { filePath: fp, size: st.size, mime: ext === '.woff2' ? 'font/woff2' : 'font/ttf' };
+        }
+      } catch {}
+    }
+    return null;
+  }
+
   const server = http.createServer(async (req, res) => {
     const startedAt = Date.now();
     applySecurityHeaders(res, req);
@@ -104,6 +139,26 @@ function createApp(options = {}) {
     if ((method === 'GET' || method === 'HEAD') && pathname === '/healthz') {
       if (method === 'HEAD') { res.writeHead(200); res.end(); return; }
       return json(res, 200, { ok: true });
+    }
+
+    if ((method === 'GET' || method === 'HEAD') && pathname === '/fonts/jameel-noori-nastaleeq') {
+      const font = resolveUrduFontFile();
+      if (!font) {
+        res.writeHead(404, { 'Cache-Control': 'public, max-age=300' });
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': font.mime,
+        'Content-Length': font.size,
+        'Cache-Control': 'public, max-age=604800',
+      });
+      if (method === 'HEAD') { res.end(); return; }
+      const rs = fs.createReadStream(font.filePath);
+      rs.on('error', () => { if (!res.headersSent) res.writeHead(404); res.end(); });
+      res.on('close', () => rs.destroy());
+      rs.pipe(res);
+      return;
     }
 
     res.on('finish', () => {

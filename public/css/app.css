@@ -1,3 +1,14 @@
+/* ===== Urdu Calligraphic Font (Jameel Noori Nastaleeq — Arabic/Urdu Unicode Range Only) ===== */
+@font-face{
+  font-family:'Jameel Noori Nastaleeq';
+  src:local('Jameel Noori Nastaleeq'),local('Jameel Noori Nastaleeq Regular'),local('JameelNooriNastaleeq'),url('../fonts/jameel-noori-nastaleeq'),url('https://cdn.jsdelivr.net/npm/jameel-noori@1.1.2/fonts/jameel-noori-nastaleeq4.woff2') format('woff2');
+  font-weight:100 900;
+  font-style:normal;
+  font-display:swap;
+  size-adjust:122%;
+  unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;
+}
+
 /* ===== Design tokens (merged from Media-Bridge, media-downloader, frame-player) ===== */
 :root{color-scheme:dark;
  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px;--s12:48px;
@@ -9,8 +20,8 @@
  --gold:#edb877;--gold-ink:#17130e;--gold-wash:rgb(237 184 119/.12);
  --green:#4ade80;--red:#f87171;--blue:#60a5fa;
  --ambient-a:42 74 116;--ambient-b:92 64 48;--ambient-c:32 58 92;--ambient-strength:.65;
- --sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--serif:Georgia,'Times New Roman',serif;
- --mono:ui-monospace,'Cascadia Code',Consolas,monospace;
+ --sans:'Jameel Noori Nastaleeq',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--serif:'Jameel Noori Nastaleeq',Georgia,'Times New Roman',serif;
+ --mono:'Jameel Noori Nastaleeq',ui-monospace,'Cascadia Code',Consolas,monospace;
  --shadow1:0 8px 24px rgb(0 0 0/.28);--shadow2:0 20px 50px rgb(0 0 0/.46);
  --ease:160ms ease;--sidebar:232px;--control:44px;--blur:blur(14px)}
 :root[data-theme=light]{color-scheme:light;
@@ -191,7 +202,7 @@ select:disabled{opacity:.42;cursor:not-allowed}
 .thumb-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgb(255 255 255/.25);z-index:2;pointer-events:none}
 .thumb-progress>i{display:block;height:100%;width:var(--p,0%);background:var(--gold)}
 .poster .meta{padding:12px 14px;display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
-.poster .meta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600;line-height:1.35;min-height:2.7em}
+.poster .meta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600;line-height:1.65;min-height:3.1em}
 .poster .meta .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--t12)}
 .poster .fav{position:absolute;top:8px;right:8px;z-index:3;width:36px;height:36px;border-radius:50%;background:rgb(5 7 11/.62);border:1px solid rgb(255 255 255/.2);backdrop-filter:blur(6px);color:#fff;display:grid;place-items:center;transition:var(--ease)}
 .poster .fav:hover{background:rgb(5 7 11/.82);border-color:var(--gold);transform:scale(1.06)}
@@ -630,7 +641,7 @@ body.splash-active{overflow:hidden}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stage-info{position:absolute;left:var(--s4);top:var(--s4);right:280px;display:flex;align-items:center;gap:var(--s4);pointer-events:none;z-index:2}
 .stage-copy{min-width:0}
-.stage-info h2{margin:2px 0 4px;font:400 var(--t28)/1.12 var(--serif);text-shadow:0 2px 14px var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage-info h2{margin:2px 0 4px;font:400 var(--t28)/1.45 var(--serif);text-shadow:0 2px 14px var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-block:2px}
 .stage-info .muted{display:block;text-shadow:0 1px 8px var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :root[data-theme=light] .stage-info h2,:root[data-theme=light] .stage-info .muted{text-shadow:0 1px 10px rgb(255 255 255/.9)}
 .disc-wrap{transform:scale(calc(1 + var(--beat)*.1));flex:none;transition:transform 65ms ease-out}
@@ -902,6 +913,7 @@ body.ptr-active .ambient-grid,body.ptr-active .cursor-aura{opacity:1}
 .cmd-foot{display:flex;align-items:center;gap:14px;padding:8px 14px;border-top:1px solid var(--border-soft);font-size:11.5px;color:var(--muted);background:var(--panel)}
 .cmd-foot span{display:inline-flex;align-items:center;gap:5px}
 .cmd-foot kbd{font-size:10px;padding:1px 5px;min-width:0}
+.recent-row .recent-copy b,.track b,.now-row h2,.dl-preview-head b,.job-title,.cmd-item-title{line-height:1.55}
 
 /* Interactive Music Stage, Disc & Live 8-Band EQ Buttons */
 .stage{cursor:pointer}

@@ -11,6 +11,7 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data: https://cdn.jsdelivr.net",
   "script-src 'self'",
   "worker-src 'self'",
   "connect-src 'self'",
