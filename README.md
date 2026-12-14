@@ -17,7 +17,7 @@
 
 <br>
 
-<img src="docs/assets/metrics-strip.svg" alt="Media Hub Key Metrics — 0 Dependencies, 2s ABR, 12 Security Layers, Win/Linux Auto-Setup" width="920">
+<img src="docs/assets/metrics-strip.svg" alt="Media Hub Key Metrics — 0 Dependencies, 2s ABR, 8-Band Live EQ, 12 Security Layers & 19 Tests" width="920">
 
 <br><br>
 
@@ -108,6 +108,23 @@ xychart-beta
     y-axis "Forward Buffer (seconds)" 0 --> 14
     bar [2, 4, 6, 8, 10, 10, 10, 10, 10]
     line [2, 4, 6, 8, 10, 10, 10, 10, 10]
+```
+
+### How the Music Studio Visualizer, 8-Band EQ & Beat Engine Works
+
+<div align="center">
+<img src="docs/assets/music-visualizer-pipeline.svg" alt="Media Hub Music Studio 8-Band Live EQ, Spectral-Flux Beat Detector, and 4-Mode Visualizer Pipeline" width="920">
+</div>
+
+```mermaid
+flowchart LR
+    Src["Audio Source<br/>Local Range 206 · Online Stream"] --> EQ["8-Band Peaking EQ<br/>40Hz → 14kHz (+5.5dB click boost)"]
+    EQ --> FFT["Web Audio AnalyserNode<br/>fftSize 2048 · Log Bin Averaging"]
+    FFT --> Flux["Multi-Band Spectral Flux<br/>0.68·Low (30–180Hz) + 0.32·Mid (180–2.4kHz)"]
+    Flux --> Beat["Adaptive Threshold (μ + 1.42σ)<br/>Proportional Glow · Median 8-Beat BPM"]
+    FFT --> Canvas["60fps Canvas + Circular Artwork<br/>Mirror (Default) · Bars · Wave · Orb"]
+    Beat --> Canvas
+    Beat --> Ambient["Synced Stage, Disc, Card &amp;<br/>Page Ambient Glow (--music-beat)"]
 ```
 
 ### Core Feature Modules
@@ -228,15 +245,15 @@ Open **`http://localhost:8080`** in your browser.
 
 ```mermaid
 flowchart LR
-    Browser["Browser / Mobile LAN Client<br/>(Vanilla HTML/CSS/JS + MSE ABR + Web Audio + SW)"]
-    Server["Media Hub Server (Node.js 22+)<br/>CSP · CSRF · SSRF Guard · Rate Limits · Disposable PIN"]
-    Bridge["Bridge Module<br/>/api/bridge/* (+ recent-streams.json)"]
-    Music["Music Module<br/>/api/music/* (Range 206 + Playlists)"]
-    Downloader["Downloader Module<br/>/api/dl/*"]
+    Browser["Browser / Mobile LAN Client<br/>(Interactive Ambient UI · Ctrl+K · MSE ABR · 8-Band Web Audio EQ · SW)"]
+    Server["Media Hub Server (Node.js 22+)<br/>CSP · CSRF · SSRF Pinning · Proxy Guard · Disposable PIN"]
+    Bridge["Bridge Module<br/>/api/bridge/* (+ recent-streams.json &amp; thumbnails)"]
+    Music["Music Module<br/>/api/music/* (Range 206 · /thumb/:id · Playlists)"]
+    Downloader["Downloader Module<br/>/api/dl/* (+ Audio Cover-Art Embedding)"]
     Library["Library Module<br/>/api/lib/*"]
     ABR["Shared ABR Engine<br/>core/abr.js (2s fMP4)"]
     Tools["FFmpeg · FFprobe · yt-dlp"]
-    Storage["Local Videos, Audios & Thumbnails"]
+    Storage["Local Videos, Audios &amp; Thumbnails"]
 
     Browser <-->|"HTTP / Range 206 / MSE / SSE"| Server
     Server --> Bridge
@@ -288,8 +305,8 @@ media-hub/
 ├── start_media_hub.sh        # Linux/macOS daily launcher (LF, executable)
 ├── Dockerfile                # Hardened production container with /healthz check
 ├── docs/
-│   ├── assets/               # Vector SVG infographics (metrics, ABR model, security pipeline)
-│   ├── screenshots/          # Clean sample-only UI screenshots (Dark/Light) & animated tour GIF
+│   ├── assets/               # Vector SVG infographics (metrics, ABR model, Music EQ/visualizer, security)
+│   ├── screenshots/          # Clean sample-only UI screenshots (Dark/Light, Mirror/Orb, Ctrl+K) & tour GIF
 │   └── media/                # Playable HD sample showcase video (media-hub-showcase.mp4)
 ├── core/
 │   ├── abr.js                # Shared 2-second aligned fMP4 MSE ABR segment engine

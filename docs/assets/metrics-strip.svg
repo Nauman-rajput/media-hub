@@ -36,17 +36,17 @@
   <g transform="translate(468,8)">
     <rect width="214" height="108" rx="14" fill="url(#bg)" stroke="#2a3347" stroke-width="1.2"/>
     <rect x="16" y="14" width="44" height="3" rx="1.5" fill="url(#accentBar)"/>
-    <text x="16" y="42" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">SECURITY SUITE</text>
-    <text x="16" y="76" fill="url(#gold)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="30" font-weight="800">12 Layers</text>
-    <text x="16" y="96" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5">SSRF · CSP · Disposable PIN</text>
+    <text x="16" y="42" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">MUSIC STUDIO</text>
+    <text x="16" y="76" fill="url(#gold)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="28" font-weight="800">8-Band EQ</text>
+    <text x="16" y="96" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5">Mirror · Orb · Spectral-Flux Beat</text>
   </g>
 
   <!-- Card 4 -->
   <g transform="translate(698,8)">
     <rect width="214" height="108" rx="14" fill="url(#bg)" stroke="#2a3347" stroke-width="1.2"/>
     <rect x="16" y="14" width="44" height="3" rx="1.5" fill="url(#accentBar)"/>
-    <text x="16" y="42" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">CROSS-PLATFORM</text>
-    <text x="16" y="76" fill="url(#gold)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="26" font-weight="800">Win · Linux</text>
-    <text x="16" y="96" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5">Auto-Setup .bat / .sh + Docker</text>
+    <text x="16" y="42" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1.2">SECURITY &amp; CI</text>
+    <text x="16" y="76" fill="url(#gold)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="28" font-weight="800">12 Layers</text>
+    <text x="16" y="96" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5">SSRF · Proxy Guard · 19 Tests</text>
   </g>
 </svg>

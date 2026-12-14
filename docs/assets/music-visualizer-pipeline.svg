@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 264" width="920" height="264" role="img" aria-label="Media Hub Music Studio 8-Band Live EQ, Spectral-Flux Beat Detector, and 4-Mode Visualizer Pipeline">
+  <defs>
+    <linearGradient id="mvBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c111b"/>
+      <stop offset="100%" stop-color="#141c2d"/>
+    </linearGradient>
+    <linearGradient id="mvGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c57b28"/>
+      <stop offset="55%" stop-color="#edb877"/>
+      <stop offset="100%" stop-color="#fff0d1"/>
+    </linearGradient>
+    <linearGradient id="mvBarUp" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#b86e20"/>
+      <stop offset="65%" stop-color="#edb877"/>
+      <stop offset="100%" stop-color="#fff0d1"/>
+    </linearGradient>
+    <linearGradient id="mvBarDn" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#edb877" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#edb877" stop-opacity="0.02"/>
+    </linearGradient>
+    <radialGradient id="mvOrbGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff0d1" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#edb877" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#edb877" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mvArtGrad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#f5c989"/>
+      <stop offset="45%" stop-color="#3b5284"/>
+      <stop offset="100%" stop-color="#131b2e"/>
+    </radialGradient>
+    <marker id="mvArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#edb877"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="4" y="4" width="912" height="256" rx="16" fill="url(#mvBg)" stroke="#263147" stroke-width="1.4"/>
+  <text x="24" y="30" fill="#edb877" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" letter-spacing="1.4">MUSIC STUDIO · LIVE AUDIO, 8-BAND EQ &amp; SPECTRAL-FLUX VISUALIZER ENGINE</text>
+  <text x="896" y="30" text-anchor="end" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11">Web Audio API · fftSize 2048 · 60fps Canvas</text>
+
+  <!-- Top 5-Stage Signal Chain -->
+  <!-- Stage 1 -->
+  <g transform="translate(22,46)">
+    <rect width="158" height="84" rx="11" fill="#172033" stroke="#334155"/>
+    <rect x="10" y="9" width="24" height="17" rx="5" fill="#2b2419" stroke="#edb877"/>
+    <text x="22" y="21" text-anchor="middle" fill="#edb877" font-family="Consolas, monospace" font-size="10" font-weight="700">01</text>
+    <text x="41" y="21" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Audio + Art</text>
+    <text x="10" y="46" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="10">Range 206 / Stream</text>
+    <text x="10" y="61" fill="#94a3b8" font-family="Consolas, monospace" font-size="9.5">/api/music/thumb/:id</text>
+    <text x="10" y="75" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Sidecar + Embedded Art</text>
+  </g>
+  <line x1="182" y1="88" x2="198" y2="88" stroke="#edb877" stroke-width="1.6" marker-end="url(#mvArrow)"/>
+
+  <!-- Stage 2 -->
+  <g transform="translate(200,46)">
+    <rect width="158" height="84" rx="11" fill="#172033" stroke="#edb877" stroke-opacity="0.7"/>
+    <rect x="10" y="9" width="24" height="17" rx="5" fill="#2b2419" stroke="#edb877"/>
+    <text x="22" y="21" text-anchor="middle" fill="#edb877" font-family="Consolas, monospace" font-size="10" font-weight="700">02</text>
+    <text x="41" y="21" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">8-Band Live EQ</text>
+    <text x="10" y="46" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="10">8× BiquadFilterNode</text>
+    <text x="10" y="61" fill="#edb877" font-family="Consolas, monospace" font-size="9.5">40Hz → 14kHz (+5.5dB)</text>
+    <text x="10" y="75" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Click any meter to boost</text>
+  </g>
+  <line x1="360" y1="88" x2="376" y2="88" stroke="#edb877" stroke-width="1.6" marker-end="url(#mvArrow)"/>
+
+  <!-- Stage 3 -->
+  <g transform="translate(378,46)">
+    <rect width="158" height="84" rx="11" fill="#172033" stroke="#38bdf8" stroke-opacity="0.75"/>
+    <rect x="10" y="9" width="24" height="17" rx="5" fill="#0f293d" stroke="#38bdf8"/>
+    <text x="22" y="21" text-anchor="middle" fill="#38bdf8" font-family="Consolas, monospace" font-size="10" font-weight="700">03</text>
+    <text x="41" y="21" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">2048-FFT Core</text>
+    <text x="10" y="46" fill="#cbd5e1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="10">Log bin-range average</text>
+    <text x="10" y="61" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Fast attack / smooth fall</text>
+    <text x="10" y="75" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Gravity peak-hold caps</text>
+  </g>
+  <line x1="538" y1="88" x2="554" y2="88" stroke="#edb877" stroke-width="1.6" marker-end="url(#mvArrow)"/>
+
+  <!-- Stage 4 -->
+  <g transform="translate(556,46)">
+    <rect width="166" height="84" rx="11" fill="#172033" stroke="#34d399" stroke-opacity="0.75"/>
+    <rect x="10" y="9" width="24" height="17" rx="5" fill="#0d2b24" stroke="#34d399"/>
+    <text x="22" y="21" text-anchor="middle" fill="#34d399" font-family="Consolas, monospace" font-size="10" font-weight="700">04</text>
+    <text x="41" y="21" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Spectral-Flux Beat</text>
+    <text x="10" y="46" fill="#cbd5e1" font-family="Consolas, monospace" font-size="9.5">0.68·Low + 0.32·Mid</text>
+    <text x="10" y="61" fill="#34d399" font-family="Consolas, monospace" font-size="9.5">thresh = μ + 1.42σ</text>
+    <text x="10" y="75" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Median 8-beat BPM lock</text>
+  </g>
+  <line x1="724" y1="88" x2="740" y2="88" stroke="#edb877" stroke-width="1.6" marker-end="url(#mvArrow)"/>
+
+  <!-- Stage 5 -->
+  <g transform="translate(742,46)">
+    <rect width="156" height="84" rx="11" fill="#172033" stroke="#f59e0b" stroke-opacity="0.8"/>
+    <rect x="10" y="9" width="24" height="17" rx="5" fill="#2b2112" stroke="#f59e0b"/>
+    <text x="22" y="21" text-anchor="middle" fill="#f59e0b" font-family="Consolas, monospace" font-size="10" font-weight="700">05</text>
+    <text x="41" y="21" fill="#f8fafc" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">4-Mode Canvas</text>
+    <text x="10" y="46" fill="#edb877" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="10" font-weight="600">Mirror · Bars · Wave · Orb</text>
+    <text x="10" y="61" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Disc &amp; Orb circular art</text>
+    <text x="10" y="75" fill="#94a3b8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="9.5">Dual-stage ambient glow</text>
+  </g>
+
+  <!-- Bottom 3 Visual Mode Previews -->
+  <!-- Preview 1: Mirror Mode -->
+  <g transform="translate(22,146)">
+    <rect width="276" height="98" rx="12" fill="#0f1523" stroke="#253047"/>
+    <text x="12" y="20" fill="#edb877" font-family="Consolas, monospace" font-size="10" font-weight="700">MIRROR (DEFAULT)</text>
+    <text x="264" y="20" text-anchor="end" fill="#64748b" font-family="Consolas, monospace" font-size="9.5">Hz Hover HUD</text>
+    <line x1="16" y1="62" x2="260" y2="62" stroke="url(#mvGold)" stroke-width="1.2" opacity="0.6"/>
+    <!-- Symmetric bars up & down -->
+    <g transform="translate(34,62)">
+      <rect x="0" y="-6" width="6" height="6" rx="2" fill="url(#mvBarUp)"/><rect x="0" y="1" width="6" height="4" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="12" y="-12" width="6" height="12" rx="2" fill="url(#mvBarUp)"/><rect x="12" y="1" width="6" height="7" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="24" y="-18" width="6" height="18" rx="2" fill="url(#mvBarUp)"/><rect x="24" y="1" width="6" height="10" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="36" y="-26" width="6" height="26" rx="2" fill="url(#mvBarUp)"/><rect x="36" y="1" width="6" height="14" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="48" y="-34" width="6" height="34" rx="2" fill="url(#mvBarUp)"/><rect x="48" y="1" width="6" height="18" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="60" y="-28" width="6" height="28" rx="2" fill="url(#mvBarUp)"/><rect x="60" y="1" width="6" height="15" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="72" y="-38" width="6" height="38" rx="2" fill="url(#mvBarUp)"/><rect x="72" y="1" width="6" height="20" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="84" y="-32" width="6" height="32" rx="2" fill="url(#mvBarUp)"/><rect x="84" y="1" width="6" height="17" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="96" y="-40" width="6" height="40" rx="2" fill="url(#mvBarUp)"/><rect x="96" y="1" width="6" height="21" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="108" y="-40" width="6" height="40" rx="2" fill="url(#mvBarUp)"/><rect x="108" y="1" width="6" height="21" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="120" y="-32" width="6" height="32" rx="2" fill="url(#mvBarUp)"/><rect x="120" y="1" width="6" height="17" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="132" y="-38" width="6" height="38" rx="2" fill="url(#mvBarUp)"/><rect x="132" y="1" width="6" height="20" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="144" y="-28" width="6" height="28" rx="2" fill="url(#mvBarUp)"/><rect x="144" y="1" width="6" height="15" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="156" y="-34" width="6" height="34" rx="2" fill="url(#mvBarUp)"/><rect x="156" y="1" width="6" height="18" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="168" y="-24" width="6" height="24" rx="2" fill="url(#mvBarUp)"/><rect x="168" y="1" width="6" height="13" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="180" y="-16" width="6" height="16" rx="2" fill="url(#mvBarUp)"/><rect x="180" y="1" width="6" height="9" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="192" y="-10" width="6" height="10" rx="2" fill="url(#mvBarUp)"/><rect x="192" y="1" width="6" height="6" rx="2" fill="url(#mvBarDn)"/>
+      <rect x="204" y="-6" width="6" height="6" rx="2" fill="url(#mvBarUp)"/><rect x="204" y="1" width="6" height="4" rx="2" fill="url(#mvBarDn)"/>
+    </g>
+  </g>
+
+  <!-- Preview 2: Orb Mode with Circular Artwork -->
+  <g transform="translate(314,146)">
+    <rect width="234" height="98" rx="12" fill="#0f1523" stroke="#253047"/>
+    <text x="12" y="20" fill="#edb877" font-family="Consolas, monospace" font-size="10" font-weight="700">ORB · CIRCULAR ART</text>
+    <circle cx="117" cy="56" r="38" fill="url(#mvOrbGlow)"/>
+    <circle cx="117" cy="56" r="29" fill="none" stroke="#edb877" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.75"/>
+    <circle cx="117" cy="56" r="35" fill="none" stroke="#fff0d1" stroke-width="1" opacity="0.35"/>
+    <!-- Radial frequency rays -->
+    <g stroke="#edb877" stroke-width="2" stroke-linecap="round">
+      <line x1="117" y1="30" x2="117" y2="20"/><line x1="131" y1="33" x2="137" y2="23"/>
+      <line x1="141" y1="43" x2="152" y2="37"/><line x1="143" y1="56" x2="158" y2="56"/>
+      <line x1="141" y1="69" x2="153" y2="75"/><line x1="131" y1="79" x2="136" y2="87"/>
+      <line x1="117" y1="82" x2="117" y2="90"/><line x1="103" y1="79" x2="98" y2="87"/>
+      <line x1="93" y1="69" x2="82" y2="75"/><line x1="91" y1="56" x2="77" y2="56"/>
+      <line x1="93" y1="43" x2="82" y2="37"/><line x1="103" y1="33" x2="97" y2="23"/>
+    </g>
+    <!-- Center circular thumbnail -->
+    <circle cx="117" cy="56" r="21" fill="url(#mvArtGrad)" stroke="#edb877" stroke-width="1.8"/>
+    <circle cx="117" cy="56" r="3" fill="#0c111b" stroke="#edb877" stroke-width="1"/>
+  </g>
+
+  <!-- Preview 3: 8-Band Interactive EQ Rack -->
+  <g transform="translate(564,146)">
+    <rect width="334" height="98" rx="12" fill="#0f1523" stroke="#253047"/>
+    <text x="12" y="20" fill="#edb877" font-family="Consolas, monospace" font-size="10" font-weight="700">8-BAND STUDIO EQ &amp; BEAT</text>
+    <rect x="266" y="9" width="56" height="17" rx="8.5" fill="#edb877"/>
+    <text x="294" y="21" text-anchor="middle" fill="#0c111b" font-family="Consolas, monospace" font-size="9.5" font-weight="800">BEAT</text>
+
+    <!-- Row 1 (4 bands) -->
+    <g transform="translate(12,32)" font-family="Consolas, monospace" font-size="8.5">
+      <text x="0" y="9" fill="#94a3b8">SUB</text><rect x="0" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="0" y="13" width="54" height="5" rx="2.5" fill="url(#mvGold)"/>
+      <text x="80" y="9" fill="#edb877" font-weight="700">BASS +5dB</text><rect x="80" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="80" y="13" width="66" height="5" rx="2.5" fill="url(#mvGold)"/>
+      <text x="160" y="9" fill="#94a3b8">LOW MID</text><rect x="160" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="160" y="13" width="58" height="5" rx="2.5" fill="url(#mvGold)"/>
+      <text x="240" y="9" fill="#94a3b8">MIDS</text><rect x="240" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="240" y="13" width="44" height="5" rx="2.5" fill="url(#mvGold)"/>
+    </g>
+    <!-- Row 2 (4 bands) -->
+    <g transform="translate(12,64)" font-family="Consolas, monospace" font-size="8.5">
+      <text x="0" y="9" fill="#edb877" font-weight="700">VOCAL +5dB</text><rect x="0" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="0" y="13" width="60" height="5" rx="2.5" fill="url(#mvGold)"/>
+      <text x="80" y="9" fill="#94a3b8">PRESENCE</text><rect x="80" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="80" y="13" width="42" height="5" rx="2.5" fill="url(#mvGold)"/>
+      <text x="160" y="9" fill="#94a3b8">BRILLIANCE</text><rect x="160" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="160" y="13" width="36" height="5" rx="2.5" fill="url(#mvGold)"/>
+      <text x="240" y="9" fill="#94a3b8">AIR 14k</text><rect x="240" y="13" width="70" height="5" rx="2.5" fill="#1e293b"/><rect x="240" y="13" width="26" height="5" rx="2.5" fill="url(#mvGold)"/>
+    </g>
+  </g>
+</svg>
