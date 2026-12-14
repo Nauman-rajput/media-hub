@@ -15,10 +15,12 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
   let trackList = [];
   let lastScanAt = 0;
 
+  const resolveFolder = f => (f && typeof f === 'string' ? path.resolve(baseDir, f) : '');
+
   function allowedRoots() {
     const cfg = getConfig();
     const roots = [];
-    const add = f => { if (f && !roots.includes(f)) roots.push(f); };
+    const add = f => { const r = resolveFolder(f); if (r && !roots.includes(r)) roots.push(r); };
     add(cfg.musicFolder);
     add(cfg.audioDownloadFolder);
     add(cfg.downloadFolder);
@@ -44,12 +46,12 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
       }
     };
 
-    addFrom(cfg.musicFolder, 'local');
-    if (cfg.audioDownloadFolder && cfg.audioDownloadFolder !== cfg.musicFolder) {
-      addFrom(cfg.audioDownloadFolder, 'downloaded');
+    addFrom(resolveFolder(cfg.musicFolder), 'local');
+    if (cfg.audioDownloadFolder && resolveFolder(cfg.audioDownloadFolder) !== resolveFolder(cfg.musicFolder)) {
+      addFrom(resolveFolder(cfg.audioDownloadFolder), 'downloaded');
     }
-    if (cfg.downloadFolder && cfg.downloadFolder !== cfg.musicFolder && cfg.downloadFolder !== cfg.audioDownloadFolder) {
-      addFrom(cfg.downloadFolder, 'downloaded');
+    if (cfg.downloadFolder && resolveFolder(cfg.downloadFolder) !== resolveFolder(cfg.musicFolder) && resolveFolder(cfg.downloadFolder) !== resolveFolder(cfg.audioDownloadFolder)) {
+      addFrom(resolveFolder(cfg.downloadFolder), 'downloaded');
     }
 
     // Probe metadata with bounded concurrency so large folders stay responsive

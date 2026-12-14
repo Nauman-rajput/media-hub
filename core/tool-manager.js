@@ -56,14 +56,31 @@ function readVersion(binPath, args) {
 function createToolManager({ getConfig, baseDir }) {
   let cache = null;
   let cacheAt = 0;
+  let pathsCache = null;
+  let pathsCacheAt = 0;
+  let pathsCacheKey = '';
+  const PATHS_TTL_MS = 10_000;
 
   function getPaths() {
     const cfg = getConfig();
-    return {
+    const key = String(cfg.toolsFolder || '');
+    const now = Date.now();
+    if (pathsCache && pathsCacheKey === key && now - pathsCacheAt < PATHS_TTL_MS) {
+      return pathsCache;
+    }
+    pathsCache = {
       ffmpeg: resolveBinary('ffmpeg', cfg, baseDir),
       ffprobe: resolveBinary('ffprobe', cfg, baseDir),
       ytdlp: resolveBinary('yt-dlp', cfg, baseDir),
     };
+    pathsCacheKey = key;
+    pathsCacheAt = now;
+    return pathsCache;
+  }
+
+  function invalidatePaths() {
+    pathsCache = null;
+    pathsCacheAt = 0;
   }
 
   async function inspect(force = false) {
@@ -83,7 +100,7 @@ function createToolManager({ getConfig, baseDir }) {
     return cache;
   }
 
-  return { getPaths, inspect };
+  return { getPaths, inspect, invalidatePaths };
 }
 
 module.exports = { createToolManager };

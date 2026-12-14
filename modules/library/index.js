@@ -9,6 +9,7 @@ const { json, readJsonBody, MIME } = require('../../core/http');
 const { sendRangeFile } = require('../../core/range');
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|webm|ogv|mov|mkv|avi|wmv|flv|ts|m2ts|mpg|mpeg|3gp)$/i;
+const SCAN_TTL_MS = 5000;
 
 /* Small repository interface for JSON stores (swappable with SQLite later) */
 function createJsonRepo(filePath, defaultValue) {
@@ -17,19 +18,27 @@ function createJsonRepo(filePath, defaultValue) {
     if (fs.existsSync(filePath)) data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
   } catch {}
   let timer = null;
-  function persist() {
+  let dirty = false;
+  function writeNow() {
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      try {
-        const tmp = `${filePath}.${process.pid}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-        fs.renameSync(tmp, filePath);
-      } catch {}
-    }, 120);
+    timer = null;
+    if (!dirty) return;
+    dirty = false;
+    try {
+      const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+      fs.renameSync(tmp, filePath);
+    } catch {}
+  }
+  function persist() {
+    dirty = true;
+    clearTimeout(timer);
+    timer = setTimeout(writeNow, 120);
   }
   return {
     get: () => data,
     set: next => { data = next; persist(); },
+    flush: writeNow,
   };
 }
 
@@ -47,6 +56,13 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
   const idIndex = new Map(); // id -> { fullPath, relPath, source, rootDir, title }
   const infoCache = new Map(); // id -> { duration, width, height, codec }
   const thumbJobs = new Map();
+  let lastScanAt = 0;
+  let lastScanResult = [];
+  let lastRootsKey = '';
+
+  function invalidateScan() {
+    lastScanAt = 0;
+  }
 
   function probeFileInfo(id, fullPath) {
     if (infoCache.has(id)) return Promise.resolve(infoCache.get(id));
@@ -100,9 +116,13 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
     }
   }
 
-  async function scanAll() {
+  async function scanAll(force = false) {
     const cfg = getConfig();
     const { libRoot, dlRoot } = getRoots();
+    const rootsKey = `${libRoot}|${dlRoot}|${cfg.includeSubfolders !== false}`;
+    if (!force && lastScanAt && rootsKey === lastRootsKey && Date.now() - lastScanAt < SCAN_TTL_MS) {
+      return lastScanResult;
+    }
     const seenReal = new Set();
     const items = [];
     idIndex.clear();
@@ -169,6 +189,9 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
     }
 
     items.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    lastScanResult = items;
+    lastScanAt = Date.now();
+    lastRootsKey = rootsKey;
     return items;
   }
 
@@ -209,7 +232,8 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
     const method = req.method || 'GET';
 
     if (method === 'GET' && pathname === '/api/lib/videos') {
-      const videos = await scanAll();
+      const force = u.searchParams.get('refresh') === '1';
+      const videos = await scanAll(force);
       return json(res, 200, videos);
     }
 
@@ -272,7 +296,7 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
         return true;
       } catch (err) {
         if (err.name === 'AbortError' || res.destroyed) return true;
-        return json(res, 422, { error: err.message || 'Unable to generate ABR segment.' });
+        return json(res, err.statusCode || 422, { error: err.message || 'Unable to generate ABR segment.' });
       }
     }
 
@@ -336,7 +360,10 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
       const tp = await ensureThumb(thumbM[1], rec);
       if (!tp) { res.writeHead(404); res.end(); return true; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(tp).toLowerCase()] || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
-      fs.createReadStream(tp).pipe(res);
+      const stream = fs.createReadStream(tp);
+      stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+      res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
+      stream.pipe(res);
       return true;
     }
 
@@ -374,7 +401,7 @@ function createLibraryModule({ baseDir, getConfig, toolManager, jobLimiter, abr 
     return false;
   }
 
-  return { handle, scanAll };
+  return { handle, scanAll, invalidateScan, flush: () => { historyRepo.flush(); favRepo.flush(); } };
 }
 
 module.exports = { createLibraryModule };

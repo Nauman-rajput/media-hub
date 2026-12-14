@@ -1,33 +1,20 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
-const WIN_DRIVE_ROOT = 'D:\\';
-const LINUX_MOUNT_ROOT = '/run/media/nauman-rajput/New Volume';
-const IS_WIN = process.platform === 'win32';
+const LINUX_MOUNT_ROOT = String(process.env.MEDIA_MOUNT_ROOT || '').replace(/[\\/]+$/, '');
 
 const DEFAULTS = {
   mode: 'local', // 'local' | 'public'
   port: 8080,
-  libraryFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\Videos'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Videos`,
-  downloadFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\Videos'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Videos`,
-  musicFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\Audios'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Audios`,
-  audioDownloadFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\Audios'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/Audios`,
-  thumbnailFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\media-hub\\thumbnails'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/media-hub/thumbnails`,
-  toolsFolder: IS_WIN
-    ? 'D:\\You Tube downladed Videos\\ffmpeg'
-    : `${LINUX_MOUNT_ROOT}/You Tube downladed Videos/ffmpeg`,
+  libraryFolder: '../Videos',
+  downloadFolder: '../Videos',
+  musicFolder: '../Audios',
+  audioDownloadFolder: '../Audios',
+  thumbnailFolder: './thumbnails',
+  toolsFolder: '../ffmpeg',
   includeSubfolders: true,
   lanAccess: false,
   lanPin: '',
@@ -42,15 +29,58 @@ const DEFAULTS = {
   logRequests: true,
 };
 
+function findMatchingLinuxMount(relFromDrive) {
+  if (LINUX_MOUNT_ROOT) {
+    const mapped = `${LINUX_MOUNT_ROOT}/${relFromDrive}`;
+    if (fs.existsSync(mapped)) return mapped;
+  }
+  let user = '';
+  try { user = os.userInfo().username; } catch { user = process.env.USER || ''; }
+  const bases = [
+    user ? `/run/media/${user}` : '',
+    '/run/media',
+    user ? `/media/${user}` : '',
+    '/media',
+    '/mnt',
+  ].filter(Boolean);
+  for (const base of bases) {
+    try {
+      if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) continue;
+      for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const candidate = path.join(base, entry.name, relFromDrive);
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    } catch {}
+  }
+  return '';
+}
+
 function adaptFolderForPlatform(rawPath, baseDir, fallbackRel = '', platform = process.platform) {
   const value = String(rawPath || '').trim();
   if (!value) return fallbackRel ? path.resolve(baseDir, fallbackRel) : '';
 
   if (platform !== 'win32') {
-    // Translate Windows drive path (e.g. D:\You Tube downladed Videos\Videos) -> Linux mount path
+    // Translate Windows drive path (e.g. D:\Videos) -> configured/detected Linux mount or fallback
     if (/^[a-zA-Z]:[\\/]/.test(value)) {
       const relFromDrive = value.slice(2).replace(/\\/g, '/').replace(/^\/+/, '');
-      const mapped = `${LINUX_MOUNT_ROOT}/${relFromDrive}`;
+      const mounted = findMatchingLinuxMount(relFromDrive);
+      if (mounted) return mounted;
+      if (fallbackRel) {
+        const sibling = path.resolve(baseDir, fallbackRel);
+        if (fs.existsSync(sibling)) return sibling;
+      }
+      return LINUX_MOUNT_ROOT ? `${LINUX_MOUNT_ROOT}/${relFromDrive}` : (fallbackRel ? path.resolve(baseDir, fallbackRel) : value);
+    }
+    return value;
+  }
+
+  // On Windows, translate configured Linux mount path back to D:\...
+  if (LINUX_MOUNT_ROOT) {
+    const linuxPrefix = LINUX_MOUNT_ROOT.replace(/\/+$/, '') + '/';
+    if (value.startsWith(linuxPrefix) || value === LINUX_MOUNT_ROOT) {
+      const relFromMount = value.slice(LINUX_MOUNT_ROOT.length).replace(/^\/+/, '').replace(/\//g, '\\');
+      const mapped = `D:\\${relFromMount}`;
       if (fs.existsSync(mapped)) return mapped;
       if (fallbackRel) {
         const sibling = path.resolve(baseDir, fallbackRel);
@@ -58,20 +88,6 @@ function adaptFolderForPlatform(rawPath, baseDir, fallbackRel = '', platform = p
       }
       return mapped;
     }
-    return value;
-  }
-
-  // On Windows, translate Linux mount path back to D:\... so dual-booting never breaks config.json
-  const linuxPrefix = LINUX_MOUNT_ROOT.replace(/\/+$/, '') + '/';
-  if (value.startsWith(linuxPrefix) || value === LINUX_MOUNT_ROOT) {
-    const relFromMount = value.slice(LINUX_MOUNT_ROOT.length).replace(/^\/+/, '').replace(/\//g, '\\');
-    const mapped = `${WIN_DRIVE_ROOT}${relFromMount}`;
-    if (fs.existsSync(mapped)) return mapped;
-    if (fallbackRel) {
-      const sibling = path.resolve(baseDir, fallbackRel);
-      if (fs.existsSync(sibling)) return sibling;
-    }
-    return mapped;
   }
   return value;
 }

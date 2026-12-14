@@ -137,7 +137,6 @@ function collectToolSearchDirs(baseDir, existingCfg, mountedRoots) {
     for (const root of mountedRoots) {
       add(path.join(root, 'ffmpeg'));
       add(path.join(root, 'ffmpeg', 'bin'));
-      add(path.join(root, 'You Tube downladed Videos', 'ffmpeg'));
     }
   } else {
     const home = os.homedir();
@@ -148,7 +147,6 @@ function collectToolSearchDirs(baseDir, existingCfg, mountedRoots) {
     add('/opt/homebrew/bin');
     for (const root of mountedRoots) {
       add(path.join(root, 'ffmpeg'));
-      add(path.join(root, 'You Tube downladed Videos', 'ffmpeg'));
     }
   }
 
@@ -268,7 +266,6 @@ function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}, mountedRoots =
 
   // 3. Mounted volumes (dual-boot Windows drives & Linux /run/media, /media, /mnt)
   for (const root of mountedRoots) {
-    addCandidate(path.join(root, 'You Tube downladed Videos', 'Videos'), 'mounted media drive', 82);
     addCandidate(path.join(root, 'Videos'), 'mounted drive Videos', 60);
     addCandidate(path.join(root, 'Media', 'Videos'), 'mounted drive Media', 55);
     addCandidate(path.join(root, 'Downloads'), 'mounted drive Downloads', 45);
@@ -313,7 +310,8 @@ function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}, mountedRoots =
     const musicCandidates = [
       path.join(parentDir, 'Audios'),
       path.join(parentDir, 'Music'),
-      ...mountedRoots.map(r => path.join(r, 'You Tube downladed Videos', 'Audios')),
+      ...mountedRoots.map(r => path.join(r, 'Audios')),
+      ...mountedRoots.map(r => path.join(r, 'Music')),
       path.join(os.homedir(), 'Music'),
     ];
     const hitMusic = musicCandidates.find(p => {

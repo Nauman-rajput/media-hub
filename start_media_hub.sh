@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MEDIA_ROOT="/run/media/nauman-rajput/New Volume/You Tube downladed Videos"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ -f "${SCRIPT_DIR}/server.js" ]]; then
   cd "$SCRIPT_DIR"
-elif [[ -f "${MEDIA_ROOT}/media-hub/server.js" ]]; then
-  cd "${MEDIA_ROOT}/media-hub"
 else
   echo "Error: media-hub/server.js not found." >&2
   exit 1
