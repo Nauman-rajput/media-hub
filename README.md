@@ -7,6 +7,7 @@
 **Self-Hosted Local & LAN Cinema Platform — Adaptive Player · Music Studio · Downloader · Frame Library**
 
 [![CI](https://github.com/Nauman-rajput/media-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Nauman-rajput/media-hub/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Nauman-rajput/media-hub?color=edb877&label=Release)](https://github.com/Nauman-rajput/media-hub/releases/latest)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-edb877)](package.json)
 [![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20Docker-4b5563)](#windows-bat--linux-sh-scripts-guide)
@@ -230,10 +231,13 @@ git clone https://github.com/Nauman-rajput/media-hub.git
 cd media-hub
 ```
 
-| Windows | Linux / macOS | Docker |
-| ------- | ------------- | ------ |
-| `SETUP_MEDIA_HUB.bat` | `chmod +x setup_media_hub.sh start_media_hub.sh`<br>`./setup_media_hub.sh` | `docker build -t media-hub .` |
-| `START_MEDIA_HUB.bat` | `./start_media_hub.sh` | `docker run --rm -p 8080:8080 -e MODE=public -e PUBLIC_TOKEN=strong-token media-hub` |
+| Windows | Linux / macOS | Docker | Cloud (Render) |
+| ------- | ------------- | ------ | -------------- |
+| `SETUP_MEDIA_HUB.bat` | `chmod +x setup_media_hub.sh start_media_hub.sh`<br>`./setup_media_hub.sh` | `docker build -t media-hub .` | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Nauman-rajput/media-hub) |
+| `START_MEDIA_HUB.bat` | `./start_media_hub.sh` | `docker run --rm -p 8080:8080 -e MODE=public -e PUBLIC_TOKEN=strong-token media-hub` | Uses [`render.yaml`](render.yaml) (`MODE=public` + auto `PUBLIC_TOKEN`) |
+
+> [!TIP]
+> **Portable ZIP Release:** Prefer not to use `git`? Download the latest ready-to-run **`Media-Hub-v*.zip`** from [GitHub Releases](https://github.com/Nauman-rajput/media-hub/releases/latest), extract it anywhere, and double-click `SETUP_MEDIA_HUB.bat` (Windows) or `./setup_media_hub.sh` (Linux/macOS).
 
 Open **`http://localhost:8080`** in your browser.
 

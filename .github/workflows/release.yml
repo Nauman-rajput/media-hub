@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test, Package Portable ZIP & Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run syntax check and full test suite
+        run: |
+          npm run check
+          npm test
+
+      - name: Package clean portable Media-Hub ZIP & tarball
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          PKG="Media-Hub-${TAG_NAME}"
+          mkdir -p "dist/${PKG}"
+          cp -r \
+            package.json server.js config.example.json \
+            LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md \
+            Dockerfile render.yaml \
+            SETUP_MEDIA_HUB.bat START_MEDIA_HUB.bat setup_media_hub.sh start_media_hub.sh \
+            core modules public scripts \
+            "dist/${PKG}/"
+          chmod +x "dist/${PKG}/setup_media_hub.sh" "dist/${PKG}/start_media_hub.sh"
+          (cd dist && zip -rq "${PKG}.zip" "${PKG}" && tar -czf "${PKG}.tar.gz" "${PKG}")
+          (cd dist && sha256sum "${PKG}.zip" "${PKG}.tar.gz" > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG_NAME;
+            const ver = tag.replace(/^v/, "");
+            const text = fs.readFileSync("CHANGELOG.md", "utf8");
+            const re = new RegExp("## \\[" + ver.replace(/\./g, "\\.") + "\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|$)");
+            const m = re.exec(text);
+            const notes = m ? m[1].trim() : `Media Hub ${tag} release.`;
+            const footer = [
+              "",
+              "---",
+              "### Portable Quick Install",
+              `1. Download **\`Media-Hub-${tag}.zip\`** (Windows) or **\`Media-Hub-${tag}.tar.gz\`** (Linux/macOS) below.`,
+              "2. Extract anywhere and run **`SETUP_MEDIA_HUB.bat`** (Windows) or **`./setup_media_hub.sh`** (Linux/macOS).",
+              "3. Setup automatically creates self-contained `Videos/`, `Audios/`, `ffmpeg/`, and `thumbnails/` folders inside the extracted Media Hub folder and writes `config.json`.",
+            ].join("\n");
+            fs.writeFileSync("dist/RELEASE_NOTES.md", notes + footer);
+          '
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "${TAG_NAME}" \
+            "dist/Media-Hub-${TAG_NAME}.zip" \
+            "dist/Media-Hub-${TAG_NAME}.tar.gz" \
+            "dist/SHA256SUMS.txt" \
+            --title "Media Hub ${TAG_NAME}" \
+            --notes-file dist/RELEASE_NOTES.md
