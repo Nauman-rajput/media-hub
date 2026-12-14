@@ -628,16 +628,22 @@ body.splash-active{overflow:hidden}
 .stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 102%,rgb(237 184 119/.62),rgb(237 184 119/.18) 38%,transparent 68%);opacity:calc(.10 + var(--beat-glow,0) * .52 + var(--beat,0) * .32);transform:scale(calc(1 + var(--beat,0) * .06));transform-origin:50% 100%}
 :root[data-theme=light] .stage::before{background:radial-gradient(ellipse at 50% 102%,rgb(158 90 8/.42),rgb(158 90 8/.12) 38%,transparent 68%)}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.stage-info{position:absolute;left:var(--s4);top:var(--s4);right:280px;display:flex;align-items:center;gap:var(--s4);pointer-events:none}
+.stage-info{position:absolute;left:var(--s4);top:var(--s4);right:280px;display:flex;align-items:center;gap:var(--s4);pointer-events:none;z-index:2}
 .stage-copy{min-width:0}
 .stage-info h2{margin:2px 0 4px;font:400 var(--t28)/1.12 var(--serif);text-shadow:0 2px 14px var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stage-info .muted{display:block;text-shadow:0 1px 8px var(--bg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :root[data-theme=light] .stage-info h2,:root[data-theme=light] .stage-info .muted{text-shadow:0 1px 10px rgb(255 255 255/.9)}
 .disc-wrap{transform:scale(calc(1 + var(--beat)*.1));flex:none;transition:transform 65ms ease-out}
-.disc{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;color:var(--gold-ink);background:conic-gradient(from 0deg,var(--gold),#7a5a33,var(--gold),#7a5a33,var(--gold));box-shadow:var(--shadow2),0 0 calc(8px + var(--beat-glow,0) * 28px) rgb(237 184 119 / calc(.08 + var(--beat-glow,0) * .48));animation:spin 6s linear infinite;animation-play-state:paused;position:relative}
-.disc::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 3px rgb(0 0 0/.28)}
+.disc{width:76px;height:76px;border-radius:50%;overflow:hidden;display:grid;place-items:center;color:var(--gold-ink);background:conic-gradient(from 0deg,var(--gold),#7a5a33,var(--gold),#7a5a33,var(--gold));box-shadow:var(--shadow2),0 0 calc(8px + var(--beat-glow,0) * 28px) rgb(237 184 119 / calc(.08 + var(--beat-glow,0) * .48));animation:spin 6s linear infinite;animation-play-state:paused;position:relative}
+.disc::after{content:"";position:absolute;z-index:2;width:20px;height:20px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 3px rgb(0 0 0/.28);transition:width 180ms,height 180ms}
+.disc.has-art{border:2px solid rgb(237 184 119/.65);background:var(--panel)}
+.disc.has-art::after{width:12px;height:12px;box-shadow:0 0 0 2px rgb(237 184 119/.7),0 0 6px rgb(0 0 0/.65)}
+.disc-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;z-index:1}
 .disc svg{display:none}
 .stage.playing .disc{animation-play-state:running}
+.orb-art{position:absolute;left:50%;top:60%;width:var(--orb-d,96px);height:var(--orb-d,96px);border-radius:50%;overflow:hidden;pointer-events:none;z-index:1;transform:translate(-50%,-50%) scale(calc(1 + var(--beat,0) * .13));border:2px solid rgb(237 184 119/.78);box-shadow:0 0 calc(14px + var(--beat-glow,0) * 32px) rgb(237 184 119 / calc(.26 + var(--beat-glow,0) * .48)),inset 0 0 16px rgb(0 0 0/.35);background:var(--panel);transition:transform 65ms ease-out}
+.orb-art img{width:100%;height:100%;object-fit:cover;display:block;animation:spin 16s linear infinite;animation-play-state:paused}
+.stage.playing .orb-art img{animation-play-state:running}
 .viz-modes{position:absolute;top:var(--s3);right:var(--s3);background:var(--glass);backdrop-filter:var(--blur);z-index:2;padding:3px}
 .viz-modes .seg-btn{padding:5px 12px;font-size:12.5px}
 .beat-dot{font:600 11px var(--mono);letter-spacing:.14em;padding:4px 10px;border-radius:99px;border:1px solid var(--border);color:var(--muted);text-align:center;transition:background 80ms,color 80ms,box-shadow 130ms,border-color 80ms,transform 85ms ease-out}
@@ -735,6 +741,7 @@ body.splash-active{overflow:hidden}
   .track .badge{display:none}
 }
 @media(max-width:560px){
+  .orb-art{top:67%}
   .meter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
   .viz-modes .seg-btn{padding:5px 9px;font-size:12px}
   .music-deck{padding:10px 12px 14px}
@@ -927,4 +934,5 @@ body.ptr-active .ambient-grid,body.ptr-active .cursor-aura{opacity:1}
   .fav.pop svg,.track-fav.pop svg{animation:none}
   .ambient-grid,.cursor-aura{display:none}
   .orb-left,.orb-center,.orb-right{transform:none}
+  .orb-art img{animation:none}
 }

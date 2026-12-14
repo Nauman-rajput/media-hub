@@ -19,6 +19,16 @@ function sanitizeEntry(raw) {
   }
   const title = String(raw.title || host || 'Online stream').trim().slice(0, 240);
   const artist = String(raw.artist || '').trim().slice(0, 160);
+  let thumbnail = '';
+  if (typeof raw.thumbnail === 'string') {
+    const tStr = raw.thumbnail.trim();
+    if (tStr && tStr.length <= 2048) {
+      try {
+        const tp = new URL(tStr);
+        if (tp.protocol === 'http:' || tp.protocol === 'https:') thumbnail = tStr;
+      } catch {}
+    }
+  }
   const duration = Number.isFinite(Number(raw.duration)) && Number(raw.duration) > 0
     ? Math.round(Number(raw.duration))
     : 0;
@@ -29,6 +39,7 @@ function sanitizeEntry(raw) {
     url,
     title: title || host || 'Online stream',
     ...(artist ? { artist } : {}),
+    ...(thumbnail ? { thumbnail } : {}),
     host: String(raw.host || host).trim().slice(0, 160) || host,
     ...(duration ? { duration } : {}),
     playedAt,

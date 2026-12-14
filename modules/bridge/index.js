@@ -203,6 +203,7 @@ function createBridgeModule({ baseDir = null, toolManager, jobLimiter, rateLimit
           url: rawUrl,
           title: finalTitle,
           artist: audioOnly ? finalArtist : '',
+          thumbnail: resolved.thumbnail || '',
           host: parsed.hostname,
           duration: resolved.duration || 0,
         });
@@ -213,6 +214,7 @@ function createBridgeModule({ baseDir = null, toolManager, jobLimiter, rateLimit
         id,
         title: finalTitle,
         artist: finalArtist,
+        thumbnail: resolved.thumbnail || '',
         mode: resolved.mode,
         audioOnly,
         directPlayable: Boolean(isDirectPlayable),

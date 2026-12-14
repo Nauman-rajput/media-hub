@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=37">
+<link rel="stylesheet" href="./css/app.css?v=38">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -268,15 +268,16 @@
     <div class="music-card">
       <div class="stage" id="stage" title="Click to play/pause · Double-click to switch visualizer">
         <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="orb-art" id="orbArt" aria-hidden="true" hidden><img id="orbArtImg" alt=""></div>
         <div class="viz-hud" id="vizHud" hidden></div>
         <div class="segmented viz-modes" id="vizModes" role="group" aria-label="Visualizer style">
-          <button class="seg-btn active" data-viz="bars" type="button">Bars</button>
-          <button class="seg-btn" data-viz="mirror" type="button">Mirror</button>
+          <button class="seg-btn active" data-viz="mirror" type="button">Mirror</button>
+          <button class="seg-btn" data-viz="bars" type="button">Bars</button>
           <button class="seg-btn" data-viz="wave" type="button">Wave</button>
           <button class="seg-btn" data-viz="orb" type="button">Orb</button>
         </div>
         <div class="stage-info">
-          <button type="button" class="disc-wrap" id="discToggle" aria-label="Play or pause music" title="Play / Pause"><div class="disc" data-icon="music"></div></button>
+          <button type="button" class="disc-wrap" id="discToggle" aria-label="Play or pause music" title="Play / Pause"><div class="disc" id="mDisc"><img class="disc-art" id="mDiscArt" alt="" hidden></div></button>
           <div class="stage-copy">
             <span class="eyebrow" id="mLabel">Ready</span>
             <h2 id="mTitle">Nothing playing</h2>
@@ -548,6 +549,6 @@
   </div>
 </div>
 <button type="button" class="scroll-top-btn" id="scrollTopBtn" aria-label="Scroll back to top" title="Back to top" hidden>↑</button>
-<script src="./js/app.js?v=37"></script>
+<script src="./js/app.js?v=38"></script></script>
 </body>
 </html>

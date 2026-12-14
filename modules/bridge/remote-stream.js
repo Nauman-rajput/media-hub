@@ -408,6 +408,7 @@ function buildExtractorEntry(info, sourceUrl, pageUrl) {
     mode: 'extractor',
     sourceUrl,
     title: info.title || titleFromUrl(pageUrl),
+    thumbnail: typeof info.thumbnail === 'string' ? info.thumbnail : '',
     duration: Number(info.duration) || 0,
     width: Number(info.width) || 0,
     height: Number(info.height) || 0,

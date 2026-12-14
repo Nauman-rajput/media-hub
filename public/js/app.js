@@ -2217,9 +2217,10 @@ musicAudio.crossOrigin = 'anonymous';
 
 let mActx = null, mAnalyser = null, mMaster = null, mOut = null, mSynth = null, mSynthT0 = 0, mNoiseBuf = null;
 let mVol = 0.8, mMuted = false, mSeeking = false, mLastHistSave = 0, mOffsetSec = 0;
-const VIZ_MODES = new Set(['bars', 'mirror', 'wave', 'orb']);
-let mVizMode = VIZ_MODES.has(store.get('vizMode', 'bars')) ? store.get('vizMode', 'bars') : 'bars';
+const VIZ_MODES = new Set(['mirror', 'bars', 'wave', 'orb']);
+let mVizMode = VIZ_MODES.has(store.get('vizModeV2', 'mirror')) ? store.get('vizModeV2', 'mirror') : 'mirror';
 let mVizOn = store.get('viz', true);
+let mHasArt = false;
 let mVW = 0, mVH = 0, mPulse = 0, mGlow = 0, mBassAvg = 0, mLastBeat = 0, mRot = 0, mBeatHitTimer = 0;
 const mBeatTimes = [];
 const mReducedMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
@@ -2470,6 +2471,7 @@ function loadMusicAt(i, startSec = 0) {
   $('#mTitle').textContent = t.title || 'Untitled';
   $('#mArtist').textContent = (t.artist || 'Local music') + (t.album ? ` · ${t.album}` : '') + (t.url ? '' : ' · synthesized');
   if ($('#miniTitle')) $('#miniTitle').textContent = t.title || 'Music';
+  setMusicArtwork(resolveTrackThumb(t));
   updateMusicBufferedBar();
   setMusicPlaying(true);
   musicTick();
@@ -3019,6 +3021,7 @@ $('#musicForm')?.addEventListener('submit', async e => {
   $('#mLabel').textContent = 'Resolving audio…';
   try {
     const r = await API.resolveAudio(url);
+    const streamThumb = r.thumbnail || (mInspectedUrl === url ? mInspectedMeta?.thumbnail : '') || ytThumbFromUrl(url);
     const streamTrack = {
       id: 'stream-' + r.id,
       title: r.title || 'Online audio stream',
@@ -3028,12 +3031,13 @@ $('#musicForm')?.addEventListener('submit', async e => {
       codec: r.codec || 'AUDIO',
       url: r.streamUrl,
       origUrl: url,
+      thumbnail: streamThumb,
       serverTrack: false,
     };
     let host = '';
     try { host = new URL(url).hostname; } catch {}
     musicRecent = [
-      { url, title: streamTrack.title, artist: streamTrack.artist, host, duration: streamTrack.duration, playedAt: Date.now() },
+      { url, title: streamTrack.title, artist: streamTrack.artist, thumbnail: streamThumb, host, duration: streamTrack.duration, playedAt: Date.now() },
       ...musicRecent.filter(x => x.url !== url),
     ].slice(0, 16);
     store.set('musicRecent', musicRecent);
@@ -3056,7 +3060,7 @@ async function loadMusicLibrary(refresh = false) {
   try {
     const data = await API.musicTracks(refresh);
     const currentId = curMusicTrack()?.id || null;
-    const serverTracks = (data.tracks || []).map(t => ({ ...t, url: t.audioUrl || t.url, serverTrack: true }));
+    const serverTracks = (data.tracks || []).map(t => ({ ...t, url: t.audioUrl || t.url, thumbUrl: t.thumbUrl || `/api/music/thumb/${t.id}`, serverTrack: true }));
     M.libraryTracks = serverTracks;
     // If the active playback queue is local tracks, keep it synced cleanly
     if (M.queue.length && M.queue.every(t => t.serverTrack)) {
@@ -3140,11 +3144,70 @@ function spawnVizRipple(x, y) {
   if (mRipples.length > 6) mRipples.shift();
 }
 
+const mDiscEl = $('#mDisc');
+const mDiscArt = $('#mDiscArt');
+const mOrbArt = $('#orbArt');
+const mOrbArtImg = $('#orbArtImg');
+
+function ytThumbFromUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const u = new URL(rawUrl);
+    const h = u.hostname.replace(/^www\./, '').toLowerCase();
+    let id = '';
+    if (h === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (h === 'youtube.com' || h === 'm.youtube.com' || h === 'music.youtube.com') {
+      id = u.searchParams.get('v') || (u.pathname.startsWith('/shorts/') ? u.pathname.split('/')[2] : '');
+    }
+    if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  } catch {}
+  return '';
+}
+
+function resolveTrackThumb(t) {
+  if (!t) return '';
+  if (t.thumbnail) return t.thumbnail;
+  if (t.thumbUrl) return t.thumbUrl;
+  const fromOrig = ytThumbFromUrl(t.origUrl || t.url);
+  if (fromOrig) return fromOrig;
+  if (t.serverTrack && t.id) return `/api/music/thumb/${t.id}`;
+  return '';
+}
+
+function syncOrbArt() {
+  if (mStage && mVW && mVH) {
+    const orbD = Math.max(64, Math.round(Math.min(mVW, mVH) * 0.165 * 1.88));
+    mStage.style.setProperty('--orb-d', orbD + 'px');
+  }
+  if (mOrbArt) mOrbArt.hidden = !(mHasArt && mVizMode === 'orb');
+}
+
+function setMusicArtwork(src) {
+  const clear = () => {
+    mHasArt = false;
+    if (mDiscEl) mDiscEl.classList.remove('has-art');
+    if (mDiscArt) { mDiscArt.hidden = true; mDiscArt.removeAttribute('src'); }
+    if (mOrbArtImg) mOrbArtImg.removeAttribute('src');
+    syncOrbArt();
+  };
+  if (!src) return clear();
+  const probe = new Image();
+  probe.onload = () => {
+    mHasArt = true;
+    if (mDiscArt) { mDiscArt.src = src; mDiscArt.hidden = false; }
+    if (mDiscEl) mDiscEl.classList.add('has-art');
+    if (mOrbArtImg) mOrbArtImg.src = src;
+    syncOrbArt();
+  };
+  probe.onerror = clear;
+  probe.src = src;
+}
+
 function cycleVizMode() {
-  const order = ['bars', 'mirror', 'wave', 'orb'];
+  const order = ['mirror', 'bars', 'wave', 'orb'];
   const next = order[(order.indexOf(mVizMode) + 1) % order.length];
   mVizMode = next;
-  store.set('vizMode', mVizMode);
+  store.set('vizModeV2', mVizMode);
   syncVizModeButtons();
   toast('Visualizer: ' + next.charAt(0).toUpperCase() + next.slice(1));
 }
@@ -3193,6 +3256,7 @@ $('#discToggle')?.addEventListener('click', e => {
 
 function syncVizModeButtons() {
   $$('#vizModes .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.viz === mVizMode));
+  syncOrbArt();
 }
 syncVizModeButtons();
 
@@ -3206,6 +3270,7 @@ function resizeViz() {
   mCv.width = Math.round(mVW * dpr);
   mCv.height = Math.round(mVH * dpr);
   mG.setTransform(dpr, 0, 0, dpr, 0, 0);
+  syncOrbArt();
 }
 addEventListener('resize', resizeViz);
 
@@ -3213,7 +3278,7 @@ $('#vizModes')?.addEventListener('click', e => {
   const b = e.target.closest('[data-viz]');
   if (!b || !VIZ_MODES.has(b.dataset.viz)) return;
   mVizMode = b.dataset.viz;
-  store.set('vizMode', mVizMode);
+  store.set('vizModeV2', mVizMode);
   syncVizModeButtons();
 });
 if ($('#optViz')) {
@@ -3554,7 +3619,7 @@ function drawViz(ts) {
     }
     mG.shadowBlur = 0;
   } else {
-    const cx = mVW / 2, cy = mVH * 0.6;
+    const cx = mVW / 2, cy = mVH * (mVW < 560 ? 0.67 : 0.6);
     const minDim = Math.min(mVW, mVH);
     const base = minDim * 0.165 * (1 + mPulse * 0.13);
     const N = 96;

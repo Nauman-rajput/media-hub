@@ -1,11 +1,20 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { json, readJsonBody } = require('../../core/http');
 const { sendRangeFile } = require('../../core/range');
 const { AUDIO_EXTS, scanMusicRoot, verifyTrackPath } = require('./scanner');
 const { createMetadataProber } = require('./metadata');
 const { createMusicStore } = require('./store');
+
+const THUMB_EXTS = [
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.png', 'image/png'],
+  ['.webp', 'image/webp'],
+];
 
 function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventHub = null, log = () => {} }) {
   const prober = createMetadataProber({ toolManager });
@@ -78,6 +87,7 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
           mtimeMs: cur.mtimeMs,
           source: cur.source,
           audioUrl: `/api/music/audio/${cur.id}`,
+          thumbUrl: `/api/music/thumb/${cur.id}`,
           _filePath: cur.filePath,
         });
       }
@@ -106,6 +116,7 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
       mtimeMs: t.mtimeMs,
       source: t.source,
       audioUrl: t.audioUrl,
+      thumbUrl: t.thumbUrl || `/api/music/thumb/${t.id}`,
       url: t.audioUrl,
       favorite: favSet.has(t.id),
       position: hist ? hist.position : 0,
@@ -216,8 +227,76 @@ function createMusicModule({ baseDir, getConfig, toolManager, jobLimiter, eventH
       return true;
     }
 
-    // Reject malformed / traversal audio or track IDs cleanly with 400/404
-    if (/^\/api\/music\/(audio|track)\//.test(pathname)) {
+    // GET /api/music/thumb/:id  (sidecar / cached thumbnail or embedded cover art)
+    const thumbMatch = /^\/api\/music\/thumb\/([a-f0-9]{16})$/.exec(pathname);
+    if ((method === 'GET' || method === 'HEAD') && thumbMatch) {
+      if (!tracksById.has(thumbMatch[1])) await scanAll(false);
+      const t = tracksById.get(thumbMatch[1]);
+      if (!t) return json(res, 404, { error: 'Track not found.' });
+      const verified = verifyTrackPath(t._filePath, allowedRoots());
+      if (!verified) return json(res, 403, { error: 'Track path outside allowed music roots.' });
+
+      const cfg = getConfig();
+      const thumbDir = resolveFolder(cfg.thumbnailFolder || path.join(baseDir, 'thumbnails'));
+      const baseName = path.basename(verified.realPath, path.extname(verified.realPath));
+      const trackDir = path.dirname(verified.realPath);
+
+      const findExisting = () => {
+        const searchDirs = [thumbDir, trackDir].filter(Boolean);
+        for (const dir of searchDirs) {
+          for (const [ext, mime] of THUMB_EXTS) {
+            const p = path.join(dir, baseName + ext);
+            try {
+              const st = fs.lstatSync(p);
+              if (st.isFile() && !st.isSymbolicLink() && st.size > 0) return { filePath: p, mime };
+            } catch {}
+          }
+        }
+        if (thumbDir) {
+          const cached = path.join(thumbDir, `_music_${t.id}.jpg`);
+          try {
+            const st = fs.lstatSync(cached);
+            if (st.isFile() && !st.isSymbolicLink() && st.size > 0) return { filePath: cached, mime: 'image/jpeg' };
+          } catch {}
+        }
+        return null;
+      };
+
+      let found = findExisting();
+      if (!found && thumbDir && toolManager) {
+        const ffmpegBin = toolManager.getPaths().ffmpeg;
+        if (ffmpegBin) {
+          try { fs.mkdirSync(thumbDir, { recursive: true }); } catch {}
+          const outPath = path.join(thumbDir, `_music_${t.id}.jpg`);
+          await new Promise(resolve => {
+            const proc = spawn(ffmpegBin, ['-y', '-v', 'error', '-i', verified.realPath, '-an', '-vcodec', 'mjpeg', '-frames:v', '1', outPath], { windowsHide: true });
+            const timer = setTimeout(() => { try { proc.kill('SIGKILL'); } catch {} resolve(); }, 4000);
+            proc.once('close', () => { clearTimeout(timer); resolve(); });
+            proc.once('error', () => { clearTimeout(timer); resolve(); });
+          });
+          found = findExisting();
+        }
+      }
+
+      if (!found) {
+        res.writeHead(404, { 'Cache-Control': 'private, max-age=300' });
+        res.end();
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': found.mime,
+        'Cache-Control': 'private, max-age=86400',
+      });
+      if (method === 'HEAD') { res.end(); return true; }
+      const rs = fs.createReadStream(found.filePath);
+      rs.on('error', () => { if (!res.headersSent) res.writeHead(404); res.end(); });
+      res.on('close', () => rs.destroy());
+      rs.pipe(res);
+      return true;
+    }
+
+    // Reject malformed / traversal audio, thumb, or track IDs cleanly with 400/404
+    if (/^\/api\/music\/(audio|track|thumb)\//.test(pathname)) {
       return json(res, 404, { error: 'Invalid track identifier.' });
     }
 
