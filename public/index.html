@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=34">
+<link rel="stylesheet" href="./css/app.css?v=35">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -76,7 +76,9 @@
     <button type="button" id="menuBtn" class="icon-button" data-icon="menu" aria-label="Open navigation" title="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
     <div class="page-title"><span class="eyebrow" id="eyebrow">Any link · any file</span><h1 id="pageTitle">Player<span aria-hidden="true">.</span></h1></div>
     <div class="header-actions">
+      <button type="button" class="cmd-trigger" id="cmdBtn" aria-label="Quick search and commands (Ctrl+K)" title="Quick search &amp; commands (Ctrl+K)"><span data-icon="search"></span><span class="cmd-trigger-label">Quick jump</span><kbd>Ctrl K</kbd></button>
       <button type="button" class="status-pill" id="headerToolPill" data-go="system" title="View media tools status"><span class="status-dot" id="headerToolDot"></span><span id="headerToolText">yt-dlp · FFmpeg</span></button>
+      <button type="button" id="helpBtn" class="icon-button" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)"><span class="kbd-icon">?</span></button>
       <button type="button" id="settingsBtn" class="icon-button" data-icon="settings" aria-label="Settings" title="Settings"></button>
       <button type="button" id="themeBtn" class="icon-button" data-icon="sun" aria-label="Switch theme" title="Switch theme"></button>
     </div>
@@ -183,6 +185,7 @@
         </div>
 
         <div class="loading-overlay" id="busy" hidden><div class="busy-pill"><span class="ring"></span><span id="busyText">Preparing stream…</span></div></div>
+        <div class="player-osd" id="playerOsd" aria-hidden="true"></div>
         <div class="quality-notice" id="qualityNotice" role="status" aria-live="polite" hidden></div>
 
         <div class="replay-overlay" id="replayOverlay" hidden>
@@ -263,8 +266,9 @@
     </div>
 
     <div class="music-card">
-      <div class="stage" id="stage">
+      <div class="stage" id="stage" title="Click to play/pause · Double-click to switch visualizer">
         <canvas id="viz" aria-hidden="true"></canvas>
+        <div class="viz-hud" id="vizHud" hidden></div>
         <div class="segmented viz-modes" id="vizModes" role="group" aria-label="Visualizer style">
           <button class="seg-btn active" data-viz="bars" type="button">Bars</button>
           <button class="seg-btn" data-viz="mirror" type="button">Mirror</button>
@@ -272,7 +276,7 @@
           <button class="seg-btn" data-viz="orb" type="button">Orb</button>
         </div>
         <div class="stage-info">
-          <div class="disc-wrap"><div class="disc" data-icon="music"></div></div>
+          <button type="button" class="disc-wrap" id="discToggle" aria-label="Play or pause music" title="Play / Pause"><div class="disc" data-icon="music"></div></button>
           <div class="stage-copy">
             <span class="eyebrow" id="mLabel">Ready</span>
             <h2 id="mTitle">Nothing playing</h2>
@@ -280,20 +284,21 @@
           </div>
         </div>
       </div>
-      <div class="meters" id="mMeters" aria-label="Live 8-band frequency levels">
+      <div class="meters" id="mMeters" aria-label="Live 8-band interactive EQ & frequency levels">
         <div class="meter-grid">
-          <div class="meter-band" data-band="0"><div class="meter-head"><span class="eyebrow">Sub <small>40Hz</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand0"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="1"><div class="meter-head"><span class="eyebrow">Bass <small>100Hz</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand1"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="2"><div class="meter-head"><span class="eyebrow">Low Mid <small>250Hz</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand2"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="3"><div class="meter-head"><span class="eyebrow">Mids <small>600Hz</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand3"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="4"><div class="meter-head"><span class="eyebrow">Vocals <small>1.5k</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand4"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="5"><div class="meter-head"><span class="eyebrow">Presence <small>3.5k</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand5"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="6"><div class="meter-head"><span class="eyebrow">Brilliance <small>7k</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand6"><i></i><b class="peak"></b></div></div>
-          <div class="meter-band" data-band="7"><div class="meter-head"><span class="eyebrow">Air <small>14k</small></span><span class="meter-val">0%</span></div><div class="bar" id="mBand7"><i></i><b class="peak"></b></div></div>
+          <button type="button" class="meter-band" data-band="0" aria-pressed="false" title="Click to toggle +5dB Sub boost"><div class="meter-head"><span class="eyebrow">Sub <small>40Hz</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand0"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="1" aria-pressed="false" title="Click to toggle +5dB Bass boost"><div class="meter-head"><span class="eyebrow">Bass <small>100Hz</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand1"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="2" aria-pressed="false" title="Click to toggle +5dB Low Mid boost"><div class="meter-head"><span class="eyebrow">Low Mid <small>250Hz</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand2"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="3" aria-pressed="false" title="Click to toggle +5dB Mids boost"><div class="meter-head"><span class="eyebrow">Mids <small>600Hz</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand3"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="4" aria-pressed="false" title="Click to toggle +5dB Vocals boost"><div class="meter-head"><span class="eyebrow">Vocals <small>1.5k</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand4"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="5" aria-pressed="false" title="Click to toggle +5dB Presence boost"><div class="meter-head"><span class="eyebrow">Presence <small>3.5k</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand5"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="6" aria-pressed="false" title="Click to toggle +5dB Brilliance boost"><div class="meter-head"><span class="eyebrow">Brilliance <small>7k</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand6"><i></i><b class="peak"></b></div></button>
+          <button type="button" class="meter-band" data-band="7" aria-pressed="false" title="Click to toggle +5dB Air boost"><div class="meter-head"><span class="eyebrow">Air <small>14k</small></span><span class="meter-eq-tag" hidden>+5dB</span><span class="meter-val">0%</span></div><div class="bar" id="mBand7"><i></i><b class="peak"></b></div></button>
         </div>
         <div class="meter-beat">
           <span class="beat-dot" id="beatDot">BEAT</span>
           <span class="bpm-readout" id="bpmReadout" aria-live="off">-- BPM</span>
+          <button type="button" class="eq-reset-btn" id="eqResetBtn" hidden title="Reset all EQ boosts to flat">Flat EQ</button>
         </div>
       </div>
       <div class="deck music-deck">
@@ -506,18 +511,43 @@
       <button type="button" class="icon-button" id="shortcutsClose" data-icon="close" aria-label="Close shortcuts" title="Close"></button>
     </div>
     <div class="shortcut-grid">
+      <div class="shortcut-row"><span>Quick search &amp; command palette</span><span class="keys"><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
       <div class="shortcut-row"><span>Play / Pause</span><span class="keys"><kbd>Space</kbd><kbd>K</kbd></span></div>
       <div class="shortcut-row"><span>Seek ±5s</span><span class="keys"><kbd>←</kbd><kbd>→</kbd></span></div>
-      <div class="shortcut-row"><span>Seek ±10s</span><span class="keys"><kbd>J</kbd><kbd>L</kbd></span></div>
+      <div class="shortcut-row"><span>Seek ±10s (or double-click video edges)</span><span class="keys"><kbd>J</kbd><kbd>L</kbd></span></div>
       <div class="shortcut-row"><span>Volume ±10%</span><span class="keys"><kbd>↑</kbd><kbd>↓</kbd></span></div>
       <div class="shortcut-row"><span>Mute · Fullscreen · Picture-in-Picture</span><span class="keys"><kbd>M</kbd><kbd>F</kbd><kbd>P</kbd></span></div>
       <div class="shortcut-row"><span>Music: next / previous track</span><span class="keys"><kbd>N</kbd><kbd>P</kbd></span></div>
       <div class="shortcut-row"><span>Search library</span><span class="keys"><kbd>/</kbd></span></div>
       <div class="shortcut-row"><span>This help</span><span class="keys"><kbd>?</kbd></span></div>
     </div>
-    <p class="shortcut-hint">Shortcuts are ignored while typing in a text field.</p>
+    <p class="shortcut-hint">Tip: Click any of the 8 Music meter bands to toggle +5dB live EQ boost, double-click the visualizer to switch modes, or drag &amp; drop any video/audio file anywhere.</p>
   </div>
 </dialog>
-<script src="./js/app.js?v=34"></script>
+<dialog id="cmdDialog" class="cmd-dialog" aria-labelledby="cmdTitle">
+  <div class="cmd-shell">
+    <h2 id="cmdTitle" class="sr-only">Quick Command Palette</h2>
+    <div class="cmd-input-row">
+      <span data-icon="search"></span>
+      <input id="cmdInput" type="search" placeholder="Jump to view, play video/audio, or run action…" autocomplete="off" spellcheck="false" aria-label="Command palette search">
+      <kbd>Esc</kbd>
+    </div>
+    <div id="cmdList" class="cmd-list" role="listbox" aria-label="Matching commands"></div>
+    <div class="cmd-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+      <span><kbd>Enter</kbd> run</span>
+      <span><kbd>Esc</kbd> close</span>
+    </div>
+  </div>
+</dialog>
+<div class="drop-overlay" id="dropOverlay" aria-hidden="true" hidden>
+  <div class="drop-card">
+    <div class="hero-mark" data-icon="film"></div>
+    <h3>Drop media to play</h3>
+    <p class="muted">Videos open in Player · Audios open in Music Studio</p>
+  </div>
+</div>
+<button type="button" class="scroll-top-btn" id="scrollTopBtn" aria-label="Scroll back to top" title="Back to top" hidden>↑</button>
+<script src="./js/app.js?v=35"></script>
 </body>
 </html>
