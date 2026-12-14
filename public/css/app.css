@@ -791,11 +791,67 @@ kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;border
 @keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .button:active:not(:disabled),.chip:active:not(:disabled),.seg-btn:active:not(:disabled),.icon-button:active:not(:disabled),.nav-item:active{transform:scale(.96)}
 
-/* Cursor-tracking spotlight glow on interactive cards */
-.stat-card,.module-card,.tool-card,.poster{position:relative;overflow:hidden}
-.stat-card::before,.module-card::before,.tool-card::before,.poster::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 220ms ease;background:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),rgb(237 184 119/.14),transparent 70%);z-index:1}
-:root[data-theme=light] .stat-card::before,:root[data-theme=light] .module-card::before,:root[data-theme=light] .tool-card::before,:root[data-theme=light] .poster::before{background:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),rgb(158 90 8/.10),transparent 70%)}
-.stat-card:hover::before,.module-card:hover::before,.tool-card:hover::before,.poster:hover::before{opacity:1}
+/* Cursor-tracking spotlight glow on EVERY interactive surface across the entire app */
+.ambient-orb{transition:transform 280ms cubic-bezier(.16,1,.3,1);will-change:transform}
+.orb-left{transform:translate3d(calc(var(--px,0) * -28px),calc(var(--py,0) * -22px),0)}
+.orb-center{transform:translate3d(calc(var(--px,0) * 20px),calc(var(--py,0) * 16px),0)}
+.orb-right{transform:translate3d(calc(var(--px,0) * 32px),calc(var(--py,0) * -24px),0)}
+.ambient-grid{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 320ms ease;background-image:radial-gradient(rgb(237 184 119/.28) 1px,transparent 1px);background-size:28px 28px;mask-image:radial-gradient(360px circle at var(--gx,50vw) var(--gy,40vh),#000 0%,rgb(0 0 0/.35) 45%,transparent 76%);-webkit-mask-image:radial-gradient(360px circle at var(--gx,50vw) var(--gy,40vh),#000 0%,rgb(0 0 0/.35) 45%,transparent 76%)}
+:root[data-theme=light] .ambient-grid{background-image:radial-gradient(rgb(158 90 8/.24) 1px,transparent 1px)}
+.cursor-aura{position:fixed;left:0;top:0;width:540px;height:540px;border-radius:50%;pointer-events:none;opacity:0;transform:translate3d(calc(var(--gx,50vw) - 50%),calc(var(--gy,40vh) - 50%),0);background:radial-gradient(circle,rgb(237 184 119/.18) 0%,rgb(237 184 119/.06) 38%,transparent 70%);filter:blur(12px);transition:opacity 320ms ease;will-change:transform}
+:root[data-theme=light] .cursor-aura{background:radial-gradient(circle,rgb(158 90 8/.13) 0%,rgb(158 90 8/.04) 40%,transparent 70%)}
+body.ptr-active .ambient-grid,body.ptr-active .cursor-aura{opacity:1}
+
+/* Interactive Side Panel: cursor spotlight, illuminated right rail, magnetic nav pills */
+.sidebar{overflow:hidden}
+.sidebar::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 240ms ease;background:radial-gradient(280px circle at var(--sx,50%) var(--sy,40%),rgb(237 184 119/.14),transparent 72%);z-index:0}
+.sidebar::after{content:"";position:absolute;top:0;right:0;bottom:0;width:2px;pointer-events:none;opacity:0;transition:opacity 240ms ease;background:radial-gradient(180px circle at 100% var(--sy,40%),var(--gold),transparent 72%);z-index:2}
+:root[data-theme=light] .sidebar::before{background:radial-gradient(280px circle at var(--sx,50%) var(--sy,40%),rgb(158 90 8/.10),transparent 72%)}
+.sidebar:hover::before,.sidebar:hover::after{opacity:1}
+.sidebar>*{position:relative;z-index:1}
+.nav-item{position:relative;overflow:hidden;border:1px solid transparent}
+.nav-item::before{content:"";position:absolute;left:0;top:50%;width:3px;height:0;border-radius:0 99px 99px 0;background:var(--gold);transform:translateY(-50%);transition:height 180ms cubic-bezier(.22,1,.36,1),opacity 180ms;opacity:0}
+.nav-item::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 180ms;background:radial-gradient(140px circle at var(--mx,50%) var(--my,50%),rgb(237 184 119/.16),transparent 70%)}
+.nav-item:hover{border-color:rgb(237 184 119/.22);transform:translateX(3px)}
+.nav-item:hover::before{height:46%;opacity:.75}
+.nav-item:hover::after{opacity:1}
+.nav-item.active{border-color:rgb(237 184 119/.32)}
+.nav-item.active::before{height:62%;opacity:1;box-shadow:0 0 10px rgb(237 184 119/.65)}
+.status-btn{position:relative;overflow:hidden;border:1px solid transparent}
+.status-btn:hover{border-color:rgb(237 184 119/.24);transform:translateX(2px)}
+.mini-now{position:relative;overflow:hidden}
+.mini-now::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 200ms;background:radial-gradient(150px circle at var(--mx,50%) var(--my,50%),rgb(237 184 119/.22),transparent 70%)}
+.mini-now:hover::before{opacity:1}
+
+/* Interactive Topbar light filament */
+.topbar{overflow:visible}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1.5px;pointer-events:none;opacity:0;transition:opacity 240ms ease;background:radial-gradient(240px circle at var(--tx,50%) 50%,var(--gold),transparent 75%)}
+.topbar:hover::after{opacity:.85}
+
+/* Unified cursor spotlight on ALL cards, panels, inputs, rows & modals */
+.card:not(.hero-banner),.poster,.recent-row,.recent-card,.music-card,.url-row,.search-field,.pin-box,.deck,.now-row,.welcome,.track,.empty-state{position:relative}
+.card:not(.hero-banner),.poster,.recent-row,.recent-card,.music-card,.url-row,.search-field,.subnav,.pin-box,.track,.empty-state{overflow:hidden}
+.card:not(.hero-banner)::before,.poster::before,.recent-row::before,.recent-card::before,.url-row::before,.search-field::before,.subnav::before,.pin-box::before,.deck::before,.welcome::before,.track::before,.empty-state::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 220ms ease;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgb(237 184 119/.13),transparent 70%);z-index:1}
+:root[data-theme=light] .card:not(.hero-banner)::before,:root[data-theme=light] .poster::before,:root[data-theme=light] .recent-row::before,:root[data-theme=light] .recent-card::before,:root[data-theme=light] .url-row::before,:root[data-theme=light] .search-field::before,:root[data-theme=light] .subnav::before,:root[data-theme=light] .pin-box::before,:root[data-theme=light] .deck::before,:root[data-theme=light] .welcome::before,:root[data-theme=light] .track::before,:root[data-theme=light] .empty-state::before{background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgb(158 90 8/.09),transparent 70%)}
+.card:not(.hero-banner):hover::before,.poster:hover::before,.recent-row:hover::before,.recent-card:hover::before,.url-row:hover::before,.search-field:hover::before,.subnav:hover::before,.pin-box:hover::before,.deck:hover::before,.welcome:hover::before,.track:hover::before,.empty-state:hover::before{opacity:1}
+
+/* Subtle interactive border & row polish across Downloader, Settings, Player & Library */
+.url-row,.search-field{transition:border-color 180ms ease,box-shadow 180ms ease,background 180ms ease}
+.url-row:hover,.search-field:hover{border-color:rgb(237 184 119/.45)}
+.sec{transition:border-color 200ms ease,box-shadow 200ms ease}
+.sec:hover{border-color:rgb(237 184 119/.28)}
+.setting{position:relative;overflow:hidden;margin:0 calc(var(--s3) * -1);padding:var(--s3);border-radius:var(--r2);transition:background 150ms ease}
+.setting::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 180ms ease;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgb(237 184 119/.11),transparent 72%)}
+:root[data-theme=light] .setting::before{background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgb(158 90 8/.08),transparent 72%)}
+.setting:hover{background:rgb(237 184 119/.05)}
+.setting:hover::before{opacity:1}
+:root[data-theme=light] .setting:hover{background:rgb(158 90 8/.045)}
+.job,.recent-card{transition:transform 180ms ease,border-color 180ms ease,box-shadow 180ms ease}
+.job:hover,.recent-card:hover{transform:translateY(-2px);border-color:rgb(237 184 119/.42);box-shadow:var(--shadow1)}
+.track{border-left:2px solid transparent}
+.track:hover{transform:translateX(3px);border-left-color:var(--gold)}
+.music-card{transition:border-color 220ms ease,box-shadow 220ms ease}
+.music-card:hover{border-color:rgb(237 184 119/.32)}
 .hero-visual{transition:transform 260ms cubic-bezier(.22,1,.36,1)}
 .hero-mark{cursor:pointer}
 
@@ -817,9 +873,9 @@ kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;border
 .cmd-input-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border-soft)}
 .cmd-input-row svg{width:16px;height:16px;color:var(--gold);flex:none}
 .cmd-input-row input{flex:1;min-width:0;background:transparent;border:0;outline:0;font-size:15px;color:var(--ink)}
-.cmd-list{overflow-y:auto;overflow-x:hidden;padding:8px;display:grid;gap:2px}
-.cmd-group{padding:8px 10px 4px;font:600 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.cmd-item{display:flex;align-items:center;gap:10px;width:100%;min-width:0;overflow:hidden;padding:9px 10px;border-radius:var(--r2);text-align:left;color:var(--ink);font-size:var(--t13);transition:background 120ms,color 120ms;cursor:pointer}
+.cmd-list{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:2px}
+.cmd-group{padding:8px 10px 4px;font:600 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);flex:0 0 auto}
+.cmd-item{display:flex;align-items:center;gap:10px;width:100%;min-width:0;flex:0 0 auto;overflow:hidden;padding:9px 10px;border-radius:var(--r2);text-align:left;color:var(--ink);font-size:var(--t13);transition:background 120ms,color 120ms;cursor:pointer}
 .cmd-item:hover,.cmd-item.active{background:var(--gold-wash);color:var(--gold)}
 .cmd-item .cmd-ico{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--panel-raised);color:var(--muted);flex:none}
 .cmd-item.active .cmd-ico,.cmd-item:hover .cmd-ico{background:rgb(237 184 119/.18);color:var(--gold)}
@@ -868,4 +924,6 @@ kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;border
   .view:not([hidden]){animation:none}
   .button:active,.chip:active,.seg-btn:active,.icon-button:active,.nav-item:active{transform:none}
   .fav.pop svg,.track-fav.pop svg{animation:none}
+  .ambient-grid,.cursor-aura{display:none}
+  .orb-left,.orb-center,.orb-right{transform:none}
 }

@@ -3835,7 +3835,11 @@ let cmdActiveIdx = 0;
 
 function buildCommandCatalog(query) {
   const q = (query || '').trim().toLowerCase();
-  const navTo = v => { location.hash = '#' + v; go(v); };
+  const navTo = v => {
+    const h = '#' + v;
+    if (location.hash !== h) history.replaceState(null, '', h);
+    go(v);
+  };
   const nav = [
     { group: 'Navigate', title: 'Overview', sub: 'Dashboard & recent streams', icon: 'home', tag: 'View', run: () => navTo('overview') },
     { group: 'Navigate', title: 'Player', sub: 'Stream links & watch videos', icon: 'play', tag: 'View', run: () => navTo('player') },
@@ -3866,7 +3870,7 @@ function buildCommandCatalog(query) {
     sub: t.artist || 'Local music',
     icon: 'music',
     tag: 'Listen',
-    run: () => { playLocalAudioById(t.id); go('music'); },
+    run: () => { playLocalAudioById(t.id); navTo('music'); },
   }));
   const all = [...nav, ...actions, ...vids, ...auds];
   if (!q) return [...nav.slice(0, 5), ...actions.slice(0, 4), ...vids.slice(0, 4), ...auds.slice(0, 3)];
@@ -3939,14 +3943,48 @@ addEventListener('keydown', e => {
   }
 });
 
-/* Interactive cursor spotlight & hero parallax */
+/* Full-App Interactive Cursor Engine: Background Aura + Dot Grid + Orb Parallax + Sidebar + Topbar + All Surfaces */
+const INTERACTIVE_SURFACES = '.setting,.card:not(.hero-banner),.poster,.recent-row,.recent-card,.url-row,.search-field,.subnav,.pin-box,.deck,.welcome,.track,.empty-state,.nav-item,.mini-now';
+const sidebarEl = $('#sidebar');
+const topbarEl = $('.topbar');
+let ptrTargetX = window.innerWidth * 0.5, ptrTargetY = window.innerHeight * 0.35;
+let ptrCurX = ptrTargetX, ptrCurY = ptrTargetY, ptrRaf = 0;
+
+function stepAmbientCursor() {
+  ptrRaf = 0;
+  ptrCurX += (ptrTargetX - ptrCurX) * 0.14;
+  ptrCurY += (ptrTargetY - ptrCurY) * 0.14;
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--gx', ptrCurX.toFixed(1) + 'px');
+  rootStyle.setProperty('--gy', ptrCurY.toFixed(1) + 'px');
+  rootStyle.setProperty('--px', ((ptrCurX / Math.max(1, window.innerWidth)) - 0.5).toFixed(3));
+  rootStyle.setProperty('--py', ((ptrCurY / Math.max(1, window.innerHeight)) - 0.5).toFixed(3));
+  if (Math.abs(ptrTargetX - ptrCurX) > 0.4 || Math.abs(ptrTargetY - ptrCurY) > 0.4) {
+    ptrRaf = requestAnimationFrame(stepAmbientCursor);
+  }
+}
+
 document.addEventListener('pointermove', e => {
   if (mReducedMotionMQ.matches) return;
-  const card = e.target.closest('.stat-card,.module-card,.tool-card,.poster');
-  if (card) {
-    const r = card.getBoundingClientRect();
-    card.style.setProperty('--mx', (e.clientX - r.left).toFixed(1) + 'px');
-    card.style.setProperty('--my', (e.clientY - r.top).toFixed(1) + 'px');
+  document.body.classList.add('ptr-active');
+  ptrTargetX = e.clientX;
+  ptrTargetY = e.clientY;
+  if (!ptrRaf) ptrRaf = requestAnimationFrame(stepAmbientCursor);
+
+  if (sidebarEl && e.target.closest('#sidebar')) {
+    const r = sidebarEl.getBoundingClientRect();
+    sidebarEl.style.setProperty('--sx', (e.clientX - r.left).toFixed(1) + 'px');
+    sidebarEl.style.setProperty('--sy', (e.clientY - r.top).toFixed(1) + 'px');
+  }
+  if (topbarEl && e.target.closest('.topbar')) {
+    const r = topbarEl.getBoundingClientRect();
+    topbarEl.style.setProperty('--tx', (e.clientX - r.left).toFixed(1) + 'px');
+  }
+  const surface = e.target.closest(INTERACTIVE_SURFACES);
+  if (surface) {
+    const r = surface.getBoundingClientRect();
+    surface.style.setProperty('--mx', (e.clientX - r.left).toFixed(1) + 'px');
+    surface.style.setProperty('--my', (e.clientY - r.top).toFixed(1) + 'px');
   }
   const hero = e.target.closest('.hero-banner');
   const hv = hero ? hero.querySelector('.hero-visual') : null;
@@ -3957,11 +3995,14 @@ document.addEventListener('pointermove', e => {
     hv.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
   }
 }, { passive: true });
+document.addEventListener('pointerleave', () => {
+  document.body.classList.remove('ptr-active');
+});
 $('.hero-banner')?.addEventListener('pointerleave', e => {
   const hv = e.currentTarget.querySelector('.hero-visual');
   if (hv) hv.style.transform = '';
 });
-$('.hero-banner .hero-mark')?.addEventListener('click', () => go('music'));
+$('.hero-banner .hero-mark')?.addEventListener('click', () => { location.hash = '#music'; go('music'); });
 
 /* Global Drag & Drop Media Loader */
 const dropOverlay = $('#dropOverlay');
