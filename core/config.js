@@ -9,12 +9,12 @@ const LINUX_MOUNT_ROOT = String(process.env.MEDIA_MOUNT_ROOT || '').replace(/[\\
 const DEFAULTS = {
   mode: 'local', // 'local' | 'public'
   port: 8080,
-  libraryFolder: '../Videos',
-  downloadFolder: '../Videos',
-  musicFolder: '../Audios',
-  audioDownloadFolder: '../Audios',
+  libraryFolder: './Videos',
+  downloadFolder: './Videos',
+  musicFolder: './Audios',
+  audioDownloadFolder: './Audios',
   thumbnailFolder: './thumbnails',
-  toolsFolder: '../ffmpeg',
+  toolsFolder: './ffmpeg',
   includeSubfolders: true,
   lanAccess: false,
   lanPin: '',

@@ -110,7 +110,7 @@ function findWingetBinaryDirs() {
   return dirs;
 }
 
-function collectToolSearchDirs(baseDir, existingCfg, mountedRoots) {
+function collectToolSearchDirs(baseDir, existingCfg) {
   const dirs = [];
   const add = d => {
     if (!d) return;
@@ -119,9 +119,8 @@ function collectToolSearchDirs(baseDir, existingCfg, mountedRoots) {
   };
 
   if (existingCfg && existingCfg.toolsFolder) add(existingCfg.toolsFolder);
+  add(path.join(baseDir, 'ffmpeg'));
   add(path.join(baseDir, 'tools'));
-  add(path.resolve(baseDir, '..', 'ffmpeg'));
-  add(path.resolve(baseDir, '..', 'tools'));
 
   for (const envDir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
     add(envDir);
@@ -134,10 +133,6 @@ function collectToolSearchDirs(baseDir, existingCfg, mountedRoots) {
     add('C:\\ProgramData\\chocolatey\\bin');
     add('C:\\ffmpeg\\bin');
     add('C:\\Program Files\\ffmpeg\\bin');
-    for (const root of mountedRoots) {
-      add(path.join(root, 'ffmpeg'));
-      add(path.join(root, 'ffmpeg', 'bin'));
-    }
   } else {
     const home = os.homedir();
     add('/usr/bin');
@@ -145,9 +140,6 @@ function collectToolSearchDirs(baseDir, existingCfg, mountedRoots) {
     add(path.join(home, '.local', 'bin'));
     add('/snap/bin');
     add('/opt/homebrew/bin');
-    for (const root of mountedRoots) {
-      add(path.join(root, 'ffmpeg'));
-    }
   }
 
   return dirs;
@@ -167,9 +159,9 @@ function isSystemPathDir(dir) {
   return false;
 }
 
-function detectTools(baseDir = BASE_DIR, existingCfg = {}, mountedRoots = getMountedRoots()) {
+function detectTools(baseDir = BASE_DIR, existingCfg = {}) {
   const suffix = IS_WIN ? '.exe' : '';
-  const searchDirs = collectToolSearchDirs(baseDir, existingCfg, mountedRoots);
+  const searchDirs = collectToolSearchDirs(baseDir, existingCfg);
 
   const findBin = (name, versionArgs) => {
     for (const dir of searchDirs) {
@@ -191,14 +183,11 @@ function detectTools(baseDir = BASE_DIR, existingCfg = {}, mountedRoots = getMou
   const ffprobe = findBin('ffprobe', ['-version']);
   const ytdlp = findBin('yt-dlp', ['--version']);
 
-  // Prefer portable/local folder where ffmpeg or yt-dlp actually sits, otherwise ./tools
-  let recommendedToolsFolder = path.join(baseDir, 'tools');
-  const portableHit = [ffmpeg, ffprobe, ytdlp].find(t => t.available && !t.inSystemPath);
-  if (portableHit) {
-    recommendedToolsFolder = portableHit.dir;
-  } else if (existingCfg && existingCfg.toolsFolder) {
-    const adapted = adaptFolderForPlatform(existingCfg.toolsFolder, baseDir, '../ffmpeg');
-    if (adapted && fs.existsSync(adapted)) recommendedToolsFolder = adapted;
+  // Keep tools self-contained in <media-hub>/ffmpeg unless existing config already points elsewhere
+  let recommendedToolsFolder = path.join(baseDir, 'ffmpeg');
+  if (existingCfg && existingCfg.toolsFolder) {
+    const adapted = adaptFolderForPlatform(existingCfg.toolsFolder, baseDir, './ffmpeg');
+    if (adapted) recommendedToolsFolder = path.resolve(baseDir, adapted);
   }
 
   return { ffmpeg, ffprobe, ytdlp, recommendedToolsFolder };
@@ -229,17 +218,31 @@ function countVideosInDir(dir, maxDepth = 2, maxCount = 500) {
   return count;
 }
 
-function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}, mountedRoots = getMountedRoots()) {
+function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}) {
+  const defaultVideos = path.join(baseDir, 'Videos');
+  const defaultAudios = path.join(baseDir, 'Audios');
+  const defaultThumbs = path.join(baseDir, 'thumbnails');
+
+  const resolveExisting = (rawPath, fallbackRel, fallbackAbs) => {
+    if (!rawPath) return fallbackAbs;
+    const adapted = adaptFolderForPlatform(rawPath, baseDir, fallbackRel);
+    return adapted ? path.resolve(baseDir, adapted) : fallbackAbs;
+  };
+
+  const bestLibrary = resolveExisting(existingCfg && existingCfg.libraryFolder, './Videos', defaultVideos);
+  const bestDownloads = resolveExisting(existingCfg && existingCfg.downloadFolder, './Videos', bestLibrary);
+  const bestMusic = resolveExisting(existingCfg && existingCfg.musicFolder, './Audios', defaultAudios);
+  const bestAudioDownloads = resolveExisting(existingCfg && existingCfg.audioDownloadFolder, './Audios', bestMusic);
+  const bestThumbnails = resolveExisting(existingCfg && existingCfg.thumbnailFolder, './thumbnails', defaultThumbs);
+
   const candidates = [];
   const seen = new Set();
-
-  const addCandidate = (rawPath, source, priority) => {
+  const addCandidate = (rawPath, source) => {
     if (!rawPath) return;
     const resolved = path.resolve(baseDir, rawPath);
     const key = IS_WIN ? resolved.toLowerCase() : resolved;
     if (seen.has(key)) return;
     seen.add(key);
-
     let exists = false;
     try {
       exists = fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
@@ -247,90 +250,19 @@ function detectVideoFolders(baseDir = BASE_DIR, existingCfg = {}, mountedRoots =
       exists = false;
     }
     const videoCount = exists ? countVideosInDir(resolved, 2, 500) : 0;
-    candidates.push({ path: resolved, source, priority, exists, videoCount });
+    candidates.push({ path: resolved, source, exists, videoCount });
   };
 
-  // 1. Existing config paths (translated for current OS)
-  if (existingCfg && existingCfg.libraryFolder) {
-    addCandidate(adaptFolderForPlatform(existingCfg.libraryFolder, baseDir, '../Videos'), 'existing config', 100);
-  }
-  if (existingCfg && existingCfg.downloadFolder) {
-    addCandidate(adaptFolderForPlatform(existingCfg.downloadFolder, baseDir, '../Videos'), 'existing downloads', 90);
-  }
-
-  // 2. Sibling folders relative to media-hub repo
-  const parentDir = path.resolve(baseDir, '..');
-  addCandidate(path.join(parentDir, 'Videos'), 'sibling Videos', 85);
-  addCandidate(path.join(baseDir, 'Videos'), 'local Videos', 80);
-  addCandidate(path.join(parentDir, 'Downloads'), 'sibling Downloads', 70);
-
-  // 3. Mounted volumes (dual-boot Windows drives & Linux /run/media, /media, /mnt)
-  for (const root of mountedRoots) {
-    addCandidate(path.join(root, 'Videos'), 'mounted drive Videos', 60);
-    addCandidate(path.join(root, 'Media', 'Videos'), 'mounted drive Media', 55);
-    addCandidate(path.join(root, 'Downloads'), 'mounted drive Downloads', 45);
-  }
-
-  // 4. Standard user home folders
-  const home = os.homedir();
-  addCandidate(path.join(home, 'Videos'), 'home Videos', 65);
-  addCandidate(path.join(home, 'Movies'), 'home Movies', 58);
-  addCandidate(path.join(home, 'Downloads'), 'home Downloads', 50);
-
-  // Score: existing folders with actual videos always win; otherwise highest priority existing folder
-  candidates.sort((a, b) => {
-    const aHas = a.exists && a.videoCount > 0 ? 1 : 0;
-    const bHas = b.exists && b.videoCount > 0 ? 1 : 0;
-    if (aHas !== bHas) return bHas - aHas;
-    if (aHas && bHas) {
-      // Strongly prefer sibling/existing config folders that actually have videos
-      const aScore = a.priority + Math.min(a.videoCount, 50);
-      const bScore = b.priority + Math.min(b.videoCount, 50);
-      if (aScore !== bScore) return bScore - aScore;
-    }
-    if (a.exists !== b.exists) return a.exists ? -1 : 1;
-    return b.priority - a.priority;
-  });
-
-  const bestLibrary = candidates[0]
-    ? candidates[0].path
-    : path.join(os.homedir(), 'Videos');
-
-  let bestDownloads = bestLibrary;
-  if (existingCfg && existingCfg.downloadFolder) {
-    const adaptedDl = adaptFolderForPlatform(existingCfg.downloadFolder, baseDir, '../Videos');
-    if (adaptedDl && fs.existsSync(adaptedDl)) bestDownloads = adaptedDl;
-  }
-
-  let bestMusic = path.join(parentDir, 'Audios');
-  if (existingCfg && existingCfg.musicFolder) {
-    const adaptedMusic = adaptFolderForPlatform(existingCfg.musicFolder, baseDir, '../Audios');
-    if (adaptedMusic) bestMusic = path.resolve(baseDir, adaptedMusic);
-  } else {
-    const musicCandidates = [
-      path.join(parentDir, 'Audios'),
-      path.join(parentDir, 'Music'),
-      ...mountedRoots.map(r => path.join(r, 'Audios')),
-      ...mountedRoots.map(r => path.join(r, 'Music')),
-      path.join(os.homedir(), 'Music'),
-    ];
-    const hitMusic = musicCandidates.find(p => {
-      try { return fs.existsSync(p) && fs.statSync(p).isDirectory(); } catch { return false; }
-    });
-    if (hitMusic) bestMusic = hitMusic;
-  }
-
-  let bestThumbnails = path.join(baseDir, 'thumbnails');
-  if (existingCfg && existingCfg.thumbnailFolder) {
-    const adaptedThumb = adaptFolderForPlatform(existingCfg.thumbnailFolder, baseDir, './thumbnails');
-    if (adaptedThumb) bestThumbnails = path.resolve(baseDir, adaptedThumb);
-  }
+  addCandidate(bestLibrary, existingCfg && existingCfg.libraryFolder ? 'existing config' : 'media-hub Videos');
+  if (bestDownloads !== bestLibrary) addCandidate(bestDownloads, 'existing downloads');
+  addCandidate(defaultVideos, 'media-hub Videos');
 
   return {
     candidates: candidates.filter(c => c.exists),
     recommendedLibraryFolder: bestLibrary,
     recommendedDownloadFolder: bestDownloads,
     recommendedMusicFolder: bestMusic,
+    recommendedAudioDownloadFolder: bestAudioDownloads,
     recommendedThumbnailFolder: bestThumbnails,
   };
 }
@@ -339,12 +271,11 @@ function analyzeEnvironment(baseDir = BASE_DIR) {
   const configPath = path.join(baseDir, 'config.json');
   const hasExistingConfig = fs.existsSync(configPath);
   const existingCfg = hasExistingConfig ? loadConfig(baseDir) : {};
-  const mountedRoots = getMountedRoots();
 
   const nodeMajor = Number((process.versions.node || '0').split('.')[0]) || 0;
   const nodeOk = nodeMajor >= MIN_NODE_MAJOR;
-  const tools = detectTools(baseDir, existingCfg, mountedRoots);
-  const folders = detectVideoFolders(baseDir, existingCfg, mountedRoots);
+  const tools = detectTools(baseDir, existingCfg);
+  const folders = detectVideoFolders(baseDir, existingCfg);
 
   return {
     platform: process.platform,
@@ -352,7 +283,7 @@ function analyzeEnvironment(baseDir = BASE_DIR) {
     baseDir,
     hasExistingConfig,
     node: { version: process.version, major: nodeMajor, ok: nodeOk, required: `>=${MIN_NODE_MAJOR}.0.0` },
-    mountedRoots,
+    mountedRoots: [],
     tools,
     folders,
     port: Number(existingCfg.port || DEFAULTS.port) || 8080,
@@ -384,23 +315,12 @@ function printReport(report) {
   }
 
   console.log('');
-  console.log('--- 2. Detected Media Folders on This Machine ---');
-  if (report.folders.candidates.length === 0) {
-    console.log('  (No existing video folders found — default folders will be created)');
-  } else {
-    for (const [idx, c] of report.folders.candidates.slice(0, 6).entries()) {
-      const marker = c.path === report.folders.recommendedLibraryFolder ? ' <-- recommended' : '';
-      console.log(`  ${idx + 1}. ${c.path} (${c.videoCount} video${c.videoCount === 1 ? '' : 's'}, ${c.source})${marker}`);
-    }
-  }
-
-  console.log('');
-  console.log('--- 3. Recommended Configuration ---');
-  console.log(`  Library Folder   : ${report.folders.recommendedLibraryFolder}`);
+  console.log('--- 2. Media Hub Folders (Self-Contained in Project Root) ---');
+  console.log(`  Videos Folder    : ${report.folders.recommendedLibraryFolder}`);
   console.log(`  Download Folder  : ${report.folders.recommendedDownloadFolder}`);
-  console.log(`  Audio/Music Dir  : ${report.folders.recommendedMusicFolder}`);
-  console.log(`  Thumbnail Folder : ${report.folders.recommendedThumbnailFolder}`);
-  console.log(`  Tools Folder     : ${report.tools.recommendedToolsFolder}`);
+  console.log(`  Audios Folder    : ${report.folders.recommendedMusicFolder}`);
+  console.log(`  FFmpeg / Tools   : ${report.tools.recommendedToolsFolder}`);
+  console.log(`  Thumbnail Cache  : ${report.folders.recommendedThumbnailFolder}`);
   console.log(`  Server Port      : ${report.port}`);
   console.log('==============================================================');
 }
@@ -442,6 +362,7 @@ async function runCli(argv = process.argv.slice(2)) {
   let libraryFolder = report.folders.recommendedLibraryFolder;
   let downloadFolder = report.folders.recommendedDownloadFolder;
   let musicFolder = report.folders.recommendedMusicFolder;
+  let audioDownloadFolder = report.folders.recommendedAudioDownloadFolder || musicFolder;
   let thumbnailFolder = report.folders.recommendedThumbnailFolder;
   let toolsFolder = report.tools.recommendedToolsFolder;
   let port = report.port;
@@ -449,25 +370,22 @@ async function runCli(argv = process.argv.slice(2)) {
   if (!autoMode && process.stdin.isTTY) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     try {
-      console.log('\nPress Enter to accept each detected value, or type a custom path/number:');
+      console.log('\nPress Enter to accept each folder inside Media Hub, or type a custom path:');
       const ask = async (label, defVal) => {
         const ans = (await rl.question(`  ${label} [${defVal}]: `)).trim();
         return ans || String(defVal);
       };
 
-      const libInput = await ask('Library folder (or # from list above)', libraryFolder);
-      if (/^\d+$/.test(libInput)) {
-        const picked = report.folders.candidates[Number(libInput) - 1];
-        if (picked) libraryFolder = picked.path;
-      } else {
-        libraryFolder = path.resolve(BASE_DIR, libInput);
-      }
-
+      libraryFolder = path.resolve(BASE_DIR, await ask('Videos folder', libraryFolder));
       const dlDefault = downloadFolder === report.folders.recommendedLibraryFolder ? libraryFolder : downloadFolder;
-      downloadFolder = path.resolve(BASE_DIR, await ask('Download folder', dlDefault));
-      musicFolder = path.resolve(BASE_DIR, await ask('Audio downloads & Music folder', musicFolder));
+      downloadFolder = path.resolve(BASE_DIR, await ask('Video downloads folder', dlDefault));
+      const prevMusic = musicFolder;
+      musicFolder = path.resolve(BASE_DIR, await ask('Audios / Music folder', musicFolder));
+      if (musicFolder !== prevMusic && audioDownloadFolder === prevMusic) {
+        audioDownloadFolder = musicFolder;
+      }
       thumbnailFolder = path.resolve(BASE_DIR, await ask('Thumbnail cache folder', thumbnailFolder));
-      toolsFolder = path.resolve(BASE_DIR, await ask('Tools folder (ffmpeg/yt-dlp)', toolsFolder));
+      toolsFolder = path.resolve(BASE_DIR, await ask('FFmpeg / tools folder', toolsFolder));
 
       const portAns = Number(await ask('Server port', port));
       if (Number.isInteger(portAns) && portAns >= 1024 && portAns <= 65535) {
@@ -477,13 +395,15 @@ async function runCli(argv = process.argv.slice(2)) {
       rl.close();
     }
   } else {
-    console.log('\nAuto-accepting detected paths and writing config.json ...');
+    console.log('\nCreating Media Hub folders (Videos, Audios, ffmpeg, thumbnails) and writing config.json ...');
   }
 
   ensureDir(libraryFolder);
   ensureDir(downloadFolder);
   ensureDir(musicFolder);
+  ensureDir(audioDownloadFolder);
   ensureDir(thumbnailFolder);
+  ensureDir(toolsFolder);
 
   const merged = {
     ...DEFAULTS,
@@ -492,7 +412,7 @@ async function runCli(argv = process.argv.slice(2)) {
     libraryFolder,
     downloadFolder,
     musicFolder,
-    audioDownloadFolder: musicFolder,
+    audioDownloadFolder,
     thumbnailFolder,
     toolsFolder,
   };

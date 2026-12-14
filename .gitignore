@@ -7,6 +7,10 @@ library-favorites.json
 music-store.json
 recent-streams.json
 thumbnails/
+Videos/
+Audios/
+ffmpeg/
+tools/
 
 # OS & editor files
 .DS_Store

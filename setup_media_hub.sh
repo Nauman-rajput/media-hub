@@ -17,7 +17,7 @@ echo ""
 echo "=============================================================="
 echo "            Media Hub - Linux First-Time Setup"
 echo "=============================================================="
-echo "Scanning requirements, tools, and media folders on this system..."
+echo "Checking Media Hub location and preparing Videos, Audios & ffmpeg..."
 echo ""
 
 # Detect package manager
@@ -100,8 +100,8 @@ fi
 has_tool() {
   local name="$1"
   command -v "$name" >/dev/null 2>&1 \
+    || [[ -x "${SCRIPT_DIR}/ffmpeg/${name}" ]] \
     || [[ -x "${SCRIPT_DIR}/tools/${name}" ]] \
-    || [[ -x "${SCRIPT_DIR}/../ffmpeg/${name}" ]] \
     || [[ -x "${HOME}/.local/bin/${name}" ]]
 }
 

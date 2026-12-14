@@ -17,7 +17,7 @@ echo.
 echo ==============================================================
 echo            Media Hub - Windows First-Time Setup
 echo ==============================================================
-echo Scanning requirements, tools, and media folders on this PC...
+echo Checking Media Hub folder location and preparing Videos, Audios ^& ffmpeg...
 echo.
 
 :: Ensure standard Node / WinGet paths are visible in this session
@@ -62,22 +62,22 @@ if errorlevel 1 (
   exit /b 1
 )
 
-:: 2. Check FFmpeg / FFprobe / yt-dlp and offer winget install if missing
+:: 2. Check FFmpeg / FFprobe / yt-dlp inside <media-hub>\ffmpeg or PATH, offer winget install if missing
 set "NEED_FFMPEG=1"
-if exist "%~dp0tools\ffmpeg.exe" set "NEED_FFMPEG=0"
-if exist "%~dp0..\ffmpeg\ffmpeg.exe" set "NEED_FFMPEG=0"
-where ffmpeg >nul 2>&1 && set "NEED_FFMPEG=0"
+if exist "%~dp0ffmpeg\ffmpeg.exe" if exist "%~dp0ffmpeg\ffprobe.exe" set "NEED_FFMPEG=0"
+if exist "%~dp0tools\ffmpeg.exe" if exist "%~dp0tools\ffprobe.exe" set "NEED_FFMPEG=0"
+where ffmpeg >nul 2>&1 && where ffprobe >nul 2>&1 && set "NEED_FFMPEG=0"
 
 set "NEED_YTDLP=1"
+if exist "%~dp0ffmpeg\yt-dlp.exe" set "NEED_YTDLP=0"
 if exist "%~dp0tools\yt-dlp.exe" set "NEED_YTDLP=0"
-if exist "%~dp0..\ffmpeg\yt-dlp.exe" set "NEED_YTDLP=0"
 where yt-dlp >nul 2>&1 && set "NEED_YTDLP=0"
 
 if "!DRY_RUN!"=="0" (
   where winget >nul 2>&1
   if !ERRORLEVEL!==0 (
     if "!NEED_FFMPEG!"=="1" (
-      echo [MISSING] FFmpeg / FFprobe not found in PATH or local folders.
+      echo [MISSING] FFmpeg / FFprobe not found in PATH or %~dp0ffmpeg.
       set "DO_FF=Y"
       if "!AUTO_MODE!"=="0" set /p "DO_FF=Install FFmpeg automatically via winget? [Y/n]: "
       if /I not "!DO_FF!"=="N" (
@@ -85,13 +85,14 @@ if "!DRY_RUN!"=="0" (
       )
     )
     if "!NEED_YTDLP!"=="1" (
-      echo [MISSING] yt-dlp not found in PATH or local folders.
+      echo [MISSING] yt-dlp not found in PATH or %~dp0ffmpeg.
       set "DO_YT=Y"
       if "!AUTO_MODE!"=="0" set /p "DO_YT=Install yt-dlp automatically via winget? [Y/n]: "
       if /I not "!DO_YT!"=="N" (
         winget install -e --id yt-dlp.yt-dlp --accept-source-agreements --accept-package-agreements
       )
     )
+    if exist "%LOCALAPPDATA%\Microsoft\WinGet\Links" set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
   )
 )
 

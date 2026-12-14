@@ -30,6 +30,7 @@ function resolveBinary(name, cfg, baseDir) {
   const suffix = process.platform === 'win32' ? '.exe' : '';
   const dirs = [
     cfg.toolsFolder ? path.resolve(baseDir, cfg.toolsFolder) : null,
+    path.resolve(baseDir, 'ffmpeg'),
     path.resolve(baseDir, 'tools'),
     path.resolve(baseDir, '../ffmpeg'),
   ].filter(Boolean);

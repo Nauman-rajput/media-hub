@@ -177,14 +177,14 @@ Media Hub ships with dedicated **first-time auto-setup** and **daily launcher** 
 
 ```mermaid
 flowchart TD
-    Start["Run SETUP_MEDIA_HUB.bat (Win) or ./setup_media_hub.sh (Linux)"] --> OS{"Detect OS & Package Manager"}
+    Start["Extract Media Hub & Run SETUP_MEDIA_HUB.bat (Win) or ./setup_media_hub.sh (Linux)"] --> OS{"Detect OS & Package Manager"}
     OS -->|Windows| WinCheck["Check Node.js >= 22, FFmpeg, FFprobe, yt-dlp<br/>Offer 1-click winget install if missing"]
     OS -->|Linux / macOS| LinCheck["Detect pacman / apt / dnf / zypper / apk / brew<br/>Offer native install if missing + chmod +x"]
     WinCheck --> Scan["Run node scripts/setup.js"]
     LinCheck --> Scan
-    Scan --> Drives["Scan Existing Config, Sibling Folders, Home Folders &<br/>Mounted Drives (C:-Z: or /run/media, /media, /mnt)"]
-    Drives --> Count["Count Real Video Files (.mp4, .mkv, .webm, etc.)<br/>Rank Folders & Locate Exact Tool Binary Paths"]
-    Count --> Save["Create Missing Folders & Atomically Write config.json (0600)<br/>Preserves Existing LAN PIN & Custom Settings"]
+    Scan --> Locate["Detect Current Media Hub Folder Location (BASE_DIR)"]
+    Locate --> Create["Create Self-Contained Folders Inside Media Hub:<br/>Videos/ · Audios/ · ffmpeg/ · thumbnails/"]
+    Create --> Save["Atomically Write config.json (0600) Pointing to Local Folders<br/>Preserves Existing config.json & LAN PIN on Re-Runs"]
     Save --> Launch["Ready! Launch via START_MEDIA_HUB.bat or ./start_media_hub.sh"]
 ```
 
@@ -192,11 +192,11 @@ flowchart TD
 
 | Script | Platform | Purpose | When to Use |
 | ------ | -------- | ------- | ----------- |
-| **[`SETUP_MEDIA_HUB.bat`](SETUP_MEDIA_HUB.bat)** | Windows | Checks/installs `Node.js 22+`, `FFmpeg`, `FFprobe`, `yt-dlp` via `winget`, scans drives for videos/tools, and generates `config.json`. | Run **once** after cloning (or after moving folders/drives). |
-| **[`START_MEDIA_HUB.bat`](START_MEDIA_HUB.bat)** | Windows | Daily launcher: auto-runs setup if `config.json` is missing, opens `http://localhost:8080`, and runs `node server.js` with live logs. | Double-click anytime to start Media Hub. |
-| **[`setup_media_hub.sh`](setup_media_hub.sh)** | Linux / macOS | Detects package manager, offers to install missing tools, scans local & mounted drives, sets `+x`, and generates `config.json`. | Run **once** after cloning on Linux/macOS. |
-| **[`start_media_hub.sh`](start_media_hub.sh)** | Linux / macOS | Daily launcher: verifies Node.js, auto-runs setup if `config.json` is missing, opens browser (`xdg-open`/`open`), and starts the server. | Run `./start_media_hub.sh` anytime to launch. |
-| **[`scripts/setup.js`](scripts/setup.js)** | Cross-Platform | Shared zero-dependency analyzer invoked by both `.bat` and `.sh` (also runnable directly via `npm run setup`). | Direct CLI usage, automation, or `--check` diagnostics. |
+| **[`SETUP_MEDIA_HUB.bat`](SETUP_MEDIA_HUB.bat)** | Windows | Checks/installs `Node.js 22+`, `FFmpeg`, `FFprobe`, `yt-dlp` via `winget`, creates `Videos/`, `Audios/`, `ffmpeg/`, `thumbnails/` inside Media Hub, and generates `config.json`. | Run **once** after extracting ZIP / cloning. |
+| **[`START_MEDIA_HUB.bat`](START_MEDIA_HUB.bat)** | Windows | Daily launcher: verifies Node.js, auto-runs setup if `config.json` is missing, reads configured port, opens browser, and runs `node server.js`. | Double-click anytime to start Media Hub. |
+| **[`setup_media_hub.sh`](setup_media_hub.sh)** | Linux / macOS | Detects package manager, offers to install missing tools, creates `Videos/`, `Audios/`, `ffmpeg/`, `thumbnails/` inside Media Hub, sets `+x`, and generates `config.json`. | Run **once** after extracting ZIP / cloning on Linux/macOS. |
+| **[`start_media_hub.sh`](start_media_hub.sh)** | Linux / macOS | Daily launcher: verifies Node.js, auto-runs setup if `config.json` is missing, reads configured port, opens browser (`xdg-open`/`open`), and starts the server. | Run `./start_media_hub.sh` anytime to launch. |
+| **[`scripts/setup.js`](scripts/setup.js)** | Cross-Platform | Shared zero-dependency self-contained setup utility invoked by both `.bat` and `.sh` (also runnable via `npm run setup`). | Direct CLI usage, automation, or `--check` diagnostics. |
 
 <details>
 <summary><strong>View Step-by-Step Script Details & CLI Flags</strong></summary>
