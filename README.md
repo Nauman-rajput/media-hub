@@ -10,10 +10,10 @@
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-edb877)](package.json)
 [![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20Docker-4b5563)](#windows-bat--linux-sh-scripts-guide)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-14%20Passing-10b981)](tests/)
+[![Tests](https://img.shields.io/badge/Automated%20Tests-19%20Passing-10b981)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-*One unified web app. Zero npm dependencies. Built for adaptive video streaming, live-visualized music playback, fast downloads, unified local media, and secure Wi-Fi LAN sharing.*
+*One unified web app. Zero npm dependencies. Built for adaptive video streaming, live-visualized music playback with an 8-band interactive EQ, fast downloads with embedded cover art, unified local media, and secure Wi-Fi LAN sharing.*
 
 <br>
 
@@ -21,7 +21,7 @@
 
 <br><br>
 
-<img src="docs/screenshots/media-hub-tour.gif" alt="Media Hub Live UI Tour — Overview, ABR Player, Library, Downloader, Settings & Light Mode" width="860">
+<img src="docs/screenshots/media-hub-tour.gif" alt="Media Hub Live UI Tour — Interactive Overview, Mirror & Orb Visualizers, 8-Band Live EQ, Ctrl+K Command Palette, Library, Settings & Light Mode" width="860">
 
 **[Watch / Download HD Sample Showcase Video (`docs/media/media-hub-showcase.mp4`, 640 KB)](docs/media/media-hub-showcase.mp4)**
 
@@ -38,7 +38,7 @@
 - [Windows (`.bat`) & Linux (`.sh`) Scripts Guide](#windows-bat--linux-sh-scripts-guide)
 - [Quick Start](#quick-start)
 - [Architecture & Workflows](#architecture--workflows)
-- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Keyboard Shortcuts & Interactive Gestures](#keyboard-shortcuts--interactive-gestures)
 - [Security Architecture](#security-architecture)
 - [Configuration & API Reference](#configuration--api-reference)
 - [Troubleshooting & FAQ](#troubleshooting--faq)
@@ -74,13 +74,19 @@ Seamless quality switching (`Auto`, `Original`, `1080p`–`240p`) without restar
 | :---: | :---: |
 | ![Frame Unified Local Library](docs/screenshots/library-grid.png) | ![Downloader Live Queue](docs/screenshots/downloader-queue.png) |
 
-### Music Studio (Live Web Audio Visualizer · Bars / Wave / Orb)
-Paste and inspect any online audio URL (stream directly or queue an MP3/FLAC download to your `Audios` folder) or play local audio from **Library → Audios** with `fftSize: 2048` spectrum analysis, Bass/Voice/Treble meters, beat pulse, buffered seek bar with time tooltip, 1-click repeat (`off → one → all`), persistent sidebar mini-player, and server-persisted **Recent audio streams** synced across every session and LAN device:
+### Music Studio (Mirror / Bars / Wave / Orb · Circular Thumbnails · 8-Band Live EQ)
+Paste and inspect any online audio URL (stream directly or queue an MP3/M4A/FLAC/Opus download with **automatic thumbnail download & embedded cover art**) or play local audio from **Library → Audios**. Features **Mirror** as the default visualizer alongside **Bars**, **Wave**, and **Orb**, rendering circular track/video thumbnails inside both the spinning vinyl disc and the Orb center circle — powered by an **8-band interactive Web Audio EQ & analyzer** (`Sub` to `Air`, click any band for live `+5.5dB` boost), **multi-band Spectral-Flux beat glow + median-filtered BPM lock**, canvas hover frequency HUD (`Hz`/`kHz`), and server-persisted **Recent audio streams**:
 
-![Media Hub Music Visualizer](docs/screenshots/music-visualizer.png)
+| Music Studio — Mirror Mode (Default) & 8-Band Live EQ | Music Studio — Orb Mode with Circular Thumbnail |
+| :---: | :---: |
+| ![Media Hub Music Studio Mirror Visualizer & 8-Band EQ](docs/screenshots/music-visualizer.png) | ![Media Hub Music Studio Orb Mode with Circular Artwork](docs/screenshots/music-orb.png) |
 
-### Settings, Appearance & Controls
-![Media Hub Settings & Appearance](docs/screenshots/settings.png)
+### Interactive Quick Jump (`Ctrl+K`) & Settings
+Navigate views, trigger actions, or jump straight into any local video or audio track via the **`Ctrl+K` Command Palette** — paired with a full-viewport reactive ambient background (cursor aura, dot constellation grid, orb parallax, illuminated sidebar rail & topbar filament, and spotlight surfaces across every page):
+
+| Quick Jump Command Palette (`Ctrl+K`) | Settings, Appearance & Controls |
+| :---: | :---: |
+| ![Media Hub Command Palette](docs/screenshots/command-palette.png) | ![Media Hub Settings & Appearance](docs/screenshots/settings.png) |
 
 > [!NOTE]
 > **Included Sample Video:** Need a quick clean file to test playback right after cloning? Open [`docs/media/media-hub-showcase.mp4`](docs/media/media-hub-showcase.mp4) (`1280×800`, H.264 + AAC, `640 KB`) directly via **Player → File** (or copy it into your `Videos` folder) to verify local playback, seeking, buffered ABR segments, and thumbnail generation immediately.
@@ -108,13 +114,13 @@ xychart-beta
 
 | Module | Key Capabilities |
 | ------ | ---------------- |
-| **Adaptive Player** *(Media Bridge + Local)* | YouTube, HLS/M3U8, direct MP4/WebM/MKV & local files · **MSE 2s fMP4 ABR** · seamless mid-stream quality switch (`Auto`, `Original`, `1080p`–`240p`) · ~10s buffer target · visible buffered seek bar · non-blocking buffering pill · seamless stream loop · server-persisted **Recent video streams** · SRT/VTT subtitles · PiP · frame screenshots |
-| **Music Studio** *(Web Audio + Range)* | Separate `modules/music/` audio engine (`MP3`, `FLAC`, `M4A`, `AAC`, `Opus`, `OGG`, `WAV`, `WebM`) · `Paste` + `Inspect` metadata preview (stream or download to `Audios`) · exact MIME + HTTP `206` Range streaming · Web Audio `AnalyserNode` (`fftSize 2048`) with **Bars / Wave / Orb** visualizer, Bass/Voice/Treble meters & beat pulse · buffered seek bar + hover tooltip · 1-click loop (`off → one → all`) · persistent sidebar mini-player · server-persisted **Recent audio streams** + `Local audios →` jump |
-| **Downloader** *(`yt-dlp` + `FFmpeg`)* | Pre-download metadata & thumbnail inspection · video (`MKV`/`MP4`/`WebM`) or audio-only (`MP3`/`M4A`/`Opus`/`FLAC`/`WAV`) saved to separate `Videos` & `Audios` folders · live SSE progress bar, speed & ETA · scrolling log drawer · cancel/retry/remove/clear controls · automatic sync straight into Library |
-| **Unified Local Library** *(Frame)* | **`All \| Videos \| Audios`** switcher · uniform 16:9 video poster grid with cached FFmpeg thumbnails, format/duration badges & watch-progress resume bars · dedicated **Local Audios & Playlists** section (create/filter/delete playlists without touching files, favorites, resume) · instant search (`/`) · source filters & sorting |
+| **Adaptive Player** *(Media Bridge + Local)* | YouTube, HLS/M3U8, direct MP4/WebM/MKV & local files · **MSE 2s fMP4 ABR** · seamless mid-stream quality switch (`Auto`, `Original`, `1080p`–`240p`) · ~10s buffer target · visible buffered seek bar · floating action OSD + left/right double-click `±10s` seek · global drag-and-drop file playback · server-persisted **Recent video streams** · SRT/VTT subtitles · PiP · frame screenshots |
+| **Music Studio** *(Web Audio + Live EQ)* | Separate `modules/music/` audio engine (`MP3`, `FLAC`, `M4A`, `AAC`, `Opus`, `OGG`, `WAV`, `WebM`) · `Paste` + `Inspect` metadata preview · exact MIME + HTTP `206` Range streaming + `/api/music/thumb/:id` cover-art serving · **Mirror (default) / Bars / Wave / Orb** visualizer with circular thumbnails in both disc & Orb center · **8-band clickable live Web Audio EQ (`+5.5dB` per band + `Flat EQ`)** · multi-band **Spectral-Flux beat glow + median BPM lock** · hover frequency HUD & click shockwaves · persistent sidebar mini-player |
+| **Downloader** *(`yt-dlp` + `FFmpeg`)* | Pre-download metadata & thumbnail inspection · video (`MKV`/`MP4`/`WebM`) or audio-only (`MP3`/`M4A`/`Opus`/`FLAC`/`WAV`) saved to separate `Videos` & `Audios` folders · **automatic `.jpg` thumbnail download, embedded cover art (`--embed-thumbnail`) & metadata (`--add-metadata`) on audio downloads** · live SSE progress bar, speed & ETA · scrolling log drawer · cancel/retry/remove/clear controls · automatic sync straight into Library |
+| **Unified Local Library** *(Frame)* | **`All \| Videos \| Audios`** switcher · uniform 16:9 video poster grid with cached FFmpeg thumbnails, shimmer skeleton loaders, format/duration badges & watch-progress resume bars · dedicated **Local Audios & Playlists** section with track artwork thumbnails (create/filter/delete playlists without touching files, favorites with heart-pop feedback, resume) · instant search (`/`, `Esc` to blur) · source filters & sorting |
+| **Interactive Cinema UI** *(Zero-Deps)* | **`Ctrl+K` Quick Jump Command Palette** (search views, actions, videos & audios) · **`?` Keyboard Shortcuts dialog** · live cursor-tracking background aura, dot constellation grid & orb parallax · illuminated sidebar rail & topbar light filament · spotlight glow on all cards, inputs & Settings rows · stacked toast notifications · floating back-to-top button · Dark & Light cinema themes |
 | **Wi-Fi LAN & Disposable PIN** | Live zero-restart LAN toggle · **one-time disposable PIN** that auto-rotates immediately after every device connects · live **Connected LAN Devices** panel in Sidebar & Settings · 1-click host-only device revocation · live SSE sync of Recent Streams across PC & mobile |
-| **Brand Splash & Offline Shell** | Custom golden SVG startup splash animation (LAN PIN modal waits cleanly until splash completes) · Service Worker (`public/sw.js`) caches intro, header, sidebar & offline screen (`Connection lost.`) with automatic 5-second reconnect |
-| **Overview, Themes & Dual-Boot** | Real-time dashboard stats, combined Recently Streamed (Video `Play →` + Audio `Listen →`) & tool readiness (`FFmpeg`, `FFprobe`, `yt-dlp`) · Dark & Light cinema themes · responsive Desktop/Tablet/Mobile layout · automatic Windows (`D:\...`) ↔ Linux (`/run/media/...`) dual-boot path translation for both Videos & Audios |
+| **Brand Splash, Offline & Dual-Boot** | Custom golden SVG startup splash animation · Service Worker (`public/sw.js`) caches shell & offline screen (`Connection lost.`) with 5-second auto-reconnect · automatic Windows ↔ Linux (`MEDIA_MOUNT_ROOT` / auto-detected mounts) dual-boot path translation |
 
 ---
 
@@ -322,21 +328,25 @@ media-hub/
 
 ---
 
-## Keyboard Shortcuts
+## Keyboard Shortcuts & Interactive Gestures
 
-| Context | Shortcut | Action |
-| ------- | :------: | ------ |
-| **Player** | `Space` / `K` | Play / Pause |
+| Context | Shortcut / Gesture | Action |
+| ------- | :----------------: | ------ |
+| **Global** | `Ctrl+K` / `⌘K` | Open Quick Jump Command Palette (views, actions, videos & audios) |
+| **Global** | `?` | Toggle Keyboard Shortcuts help dialog |
+| **Global** | Drag & Drop file | Drop any local video or audio file anywhere to play instantly |
+| **Player** | `Space` / `K` | Play / Pause (with floating OSD feedback) |
 | **Player** | `←` / `→` | Seek backward / forward `5s` |
-| **Player** | `J` / `L` | Seek backward / forward `10s` |
+| **Player** | `J` / `L` · Double-click edges | Seek backward / forward `10s` (center double-click toggles fullscreen) |
 | **Player** | `↑` / `↓` | Volume up / down (`10%`) |
 | **Player** | `M` · `F` · `P` | Mute · Fullscreen · Picture-in-Picture |
-| **Music Studio** | `Space` | Play / Pause audio |
+| **Music Studio** | `Space` · Click stage/disc | Play / Pause audio (with canvas ripple) |
+| **Music Studio** | Double-click stage | Cycle visualizer mode (`Mirror → Bars → Wave → Orb`) |
+| **Music Studio** | Click any of 8 meter bands | Toggle live `+5.5dB` Web Audio EQ boost on that frequency band |
 | **Music Studio** | `N` / `P` | Next / Previous track in queue |
-| **Music Studio** | `←` / `→` | Seek audio backward / forward `5s` |
-| **Music Studio** | `M` | Mute / Unmute audio |
-| **Library** | `/` | Focus Library search box (Videos & Audios) |
-| **Splash / Mobile Nav** | `Esc` | Dismiss startup splash (`Esc`/`Enter`/`Space`) or close mobile sidebar |
+| **Music Studio** | `←` / `→` · `M` | Seek audio `±5s` · Mute / Unmute |
+| **Library** | `/` · `Esc` | Focus Library search box · Blur search box |
+| **Splash / Modals / Nav** | `Esc` | Dismiss startup splash, close open dialog, or close mobile sidebar |
 
 ---
 
@@ -370,7 +380,9 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | -------------------- | ------- | ----------- |
 | `PORT` | `8080` | HTTP listen port |
 | `MODE` | `local` | `local` (full hub + optional Wi-Fi LAN) or `public` (bridge-only with token) |
-| `PUBLIC_TOKEN` | `""` | Required `Authorization: Bearer` / `X-Public-Token` when `MODE=public` |
+| `PUBLIC_TOKEN` | `""` | Required `Authorization: Bearer` / `X-Public-Token` when `MODE=public` (bridge fails closed `403` if unset) |
+| `TRUST_PROXY` | `0` | Set to `1` only behind a trusted reverse proxy; otherwise forwarded loopback headers never grant localhost admin rights |
+| `MEDIA_MOUNT_ROOT` | auto | Optional Linux mount root override for dual-boot Windows ↔ Linux path translation |
 | `LIBRARY_FOLDER` | `config.json` | Local video library directory |
 | `DOWNLOAD_FOLDER` | `config.json` | Downloader output directory |
 | `MUSIC_FOLDER` | `config.json` | Local music library directory (MP3, FLAC, M4A, AAC, Opus, OGG, WAV) |
@@ -379,7 +391,7 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | `TOOLS_FOLDER` | `./tools` | Optional portable directory containing `ffmpeg`, `ffprobe`, `yt-dlp` |
 
 <details>
-<summary><strong>View Full HTTP & SSE API Reference (21 Endpoints)</strong></summary>
+<summary><strong>View Full HTTP & SSE API Reference (22 Endpoints)</strong></summary>
 
 | Endpoint | Auth Scope | Purpose |
 | -------- | ---------- | ------- |
@@ -401,6 +413,7 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 | `POST /api/dl/jobs` | Local / LAN | Enqueue a video or audio download job |
 | `GET /api/music/tracks` | Local / LAN | Search, filter, sort & paginate local/downloaded audio tracks |
 | `GET /api/music/audio/:id` | Local / LAN | Stream audio track with HTTP `206` Range, exact MIME & realpath confinement |
+| `GET /api/music/thumb/:id` | Local / LAN | Serve local audio sidecar/cached thumbnail or extract embedded cover art via FFmpeg |
 | `GET/POST/PATCH/DELETE /api/music/playlists` | Local / LAN | Manage audio playlists (JSON store only — never deletes files) |
 | `GET/POST /api/music/favorites` | Local / LAN | Explicit `add` / `remove` music track favorites |
 | `POST /api/music/history` | Local / LAN | Record audio resume position & completion |
@@ -432,7 +445,7 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 ```bash
 npm run check         # Syntax-check every JavaScript file
 npm run setup:check   # Dry-run environment & media path analyzer
-npm test              # Run all 14 unit, music, recent-streams, SSRF, CSRF, CSP, PIN, setup & integration tests
+npm test              # Run all 19 unit, music, audio-thumbnail, recent-streams, SSRF, CSRF, CSP, PIN, setup & integration tests
 ```
 
 Every push and pull request runs automated GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) verifying zero npm dependencies, secret/runtime file hygiene, `< 5 MB` binary limits, pure LF endings + `bash -n` syntax on `*.sh` scripts, JS syntax, and the full test suite.
