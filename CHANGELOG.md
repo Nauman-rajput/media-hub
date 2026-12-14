@@ -4,6 +4,26 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-14
+
+### Fixed
+- **Public mode hardening** — `/api/events` and `/api/lan/*` now return `403` in `public` mode; `/api/status` no longer exposes LAN URLs, connected devices, folder paths, or the PIN; bridge endpoints fail closed (`403`) until `PUBLIC_TOKEN` is configured instead of silently running unauthenticated.
+- **Reverse-proxy safety** — loopback requests carrying `X-Forwarded-For` / `X-Real-IP` / `Forwarded` / `CF-Connecting-IP` no longer gain localhost admin rights unless `TRUST_PROXY=1` is explicitly set.
+- **Downloader file endpoints** — `/api/dl/files/stream` & `/api/dl/files/thumbnail` now enforce `fs.realpathSync` confinement, reject symlinks, and apply media/thumbnail extension allowlists before serving.
+- **SSRF guard deduplication** — `remote-stream.js` and `downloader-core.js` now reuse the hardened `core/net.js` blocklists (adds CGNAT `100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, hex-encoded IPv4-mapped IPv6, NAT64, 6to4); remote HTTP fetches pin the validated IP (`openPinnedHttp`) to defeat DNS rebinding.
+- **Stream error handling** — every `fs.createReadStream` pipe now attaches an `error` handler and destroys on client close, preventing process crashes when media files vanish or fail mid-stream.
+- **RFC 9110 suffix ranges** — `Range: bytes=-N` requests are served correctly (previously mis-read as byte 0); `bytes=-0` and zero-byte files return proper `416`/empty responses.
+- **Combined stream cap** — MSE ABR sessions now account for direct FFmpeg streams via `getExternalStreams`, enforcing a single `maxStreams` budget across both paths and answering `429` when saturated.
+- **Performance** — tool binary resolution cached (10s TTL) instead of synchronous disk walks per segment request; library scans cached for 5s (`?refresh=1` forces a rescan); rate-limiter map prunes stale IPs once above 500 keys.
+- **Shutdown durability** — debounced library history/favorite JSON writes are now flushed on `app.close()` so progress saved right before exit is never lost.
+- **Visualizer efficiency** — the Music canvas `requestAnimationFrame` loop now starts/stops with the Music view and tab visibility instead of running continuously in the background.
+- **Config portability** — removed hardcoded machine-specific default paths (`D:\You Tube downladed Videos\...`, `/run/media/nauman-rajput/...`); Linux mount root is auto-detected across `/run/media`, `/media`, `/mnt` or set via `MEDIA_MOUNT_ROOT`; `start_media_hub.sh` no longer references a personal mount path. Relative default folders resolve against the repo directory.
+- **Misc** — `core/abr.js` now uses `node:`-prefixed module imports; `package.json` version synced with the changelog; Music module resolves relative config folders against the app directory.
+
+### Added
+- **UI & UX polish (`v33` assets)** — stacked toast notifications (`.toast-stack`, up to 3 visible with smooth enter/exit transitions), Library shimmer skeleton cards while initial media loads, `?` keyboard shortcuts help dialog (`#shortcutsDialog`, toggleable with `?` and modal-guarded against background shortcuts, plus `Esc` to blur `/` library search), slim themed scrollbars, `tabular-nums` timeline digits, comfortable mobile/touch targets, flush Settings sticky subnav, centered Music playback speed select, and accessible label for the Music URL inspect button.
+- Regression tests: suffix-byte Range handling, fMP4 box parsing/MIME extraction + combined ABR stream cap, downloader symlink & extension confinement, public-mode endpoint isolation, and reverse-proxy admin guard.
+
 ## [1.1.0] - 2026-12-13
 
 ### Added
