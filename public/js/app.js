@@ -2190,10 +2190,15 @@ musicAudio.crossOrigin = 'anonymous';
 
 let mActx = null, mAnalyser = null, mMaster = null, mOut = null, mSynth = null, mSynthT0 = 0, mNoiseBuf = null;
 let mVol = 0.8, mMuted = false, mSeeking = false, mLastHistSave = 0, mOffsetSec = 0;
-let mVizMode = 'bars', mVizOn = store.get('viz', true);
+const VIZ_MODES = new Set(['bars', 'mirror', 'wave', 'orb']);
+let mVizMode = VIZ_MODES.has(store.get('vizMode', 'bars')) ? store.get('vizMode', 'bars') : 'bars';
+let mVizOn = store.get('viz', true);
 let mVW = 0, mVH = 0, mPulse = 0, mBassAvg = 0, mLastBeat = 0, mRot = 0;
+const mBeatTimes = [];
 const mReducedMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
-const mFq = new Uint8Array(1024), mWv = new Uint8Array(2048), mPeaks = new Float32Array(160);
+const mFq = new Uint8Array(1024), mWv = new Uint8Array(2048);
+const mPeaks = new Float32Array(160), mSmooth = new Float32Array(160);
+const mMeterVals = new Float32Array(8), mMeterPeaks = new Float32Array(8);
 
 function ensureMusicAudio() {
   if (mActx) return;
@@ -3010,10 +3015,35 @@ async function loadMusicLibrary(refresh = false) {
   } catch {}
 }
 
-/* --- Web Audio Visualizer (Bars / Wave / Orb, fftSize 2048, Beat Detection, Reduced-Motion Safe) --- */
+/* --- Web Audio Visualizer (Bars / Mirror / Wave / Orb, 8-Band Studio Meters, Beat/BPM, Reduced-Motion Safe) --- */
 const mCv = $('#viz');
 const mG = mCv ? mCv.getContext('2d') : null;
 const mStage = $('#stage');
+const METER_BANDS = [
+  [20, 60, 1.45],
+  [60, 160, 1.5],
+  [160, 400, 1.6],
+  [400, 1000, 1.7],
+  [1000, 2500, 1.85],
+  [2500, 5500, 2.05],
+  [5500, 10000, 2.35],
+  [10000, 18000, 2.75],
+];
+const mBandNodes = METER_BANDS.map((_, idx) => {
+  const wrap = $(`.meter-band[data-band="${idx}"]`);
+  return {
+    wrap,
+    bar: $(`#mBand${idx}`),
+    val: wrap ? wrap.querySelector('.meter-val') : null,
+  };
+});
+const mBeatDot = $('#beatDot');
+const mBpmEl = $('#bpmReadout');
+
+function syncVizModeButtons() {
+  $$('#vizModes .seg-btn').forEach(x => x.classList.toggle('active', x.dataset.viz === mVizMode));
+}
+syncVizModeButtons();
 
 function resizeViz() {
   if (!mCv || !mG) return;
@@ -3030,9 +3060,10 @@ addEventListener('resize', resizeViz);
 
 $('#vizModes')?.addEventListener('click', e => {
   const b = e.target.closest('[data-viz]');
-  if (!b) return;
+  if (!b || !VIZ_MODES.has(b.dataset.viz)) return;
   mVizMode = b.dataset.viz;
-  $$('#vizModes .seg-btn').forEach(x => x.classList.toggle('active', x === b));
+  store.set('vizMode', mVizMode);
+  syncVizModeButtons();
 });
 if ($('#optViz')) {
   $('#optViz').checked = mVizOn;
@@ -3058,7 +3089,7 @@ function mSample(t) {
     return true;
   }
   for (let i = 0; i < mFq.length; i++) {
-    mFq[i] = Math.max(0, (0.1 + 0.06 * Math.sin(t * 1.8 + i * 0.045) + 0.04 * Math.sin(t * 0.9 + i * 0.12)) * 255 * Math.exp(-i / 420));
+    mFq[i] = Math.max(0, (0.09 + 0.055 * Math.sin(t * 1.6 + i * 0.042) + 0.035 * Math.sin(t * 0.85 + i * 0.11)) * 255 * Math.exp(-i / 380));
   }
   for (let i = 0; i < mWv.length; i++) mWv[i] = 128 + Math.sin(t * 2 + i * 0.02) * 6;
   return false;
@@ -3070,7 +3101,42 @@ function mBand(lo, hi) {
   for (let i = a; i <= z; i++) s += mFq[i];
   return s / ((z - a + 1) * 255);
 }
-function mSetBar(el, v) { if (el) el.style.setProperty('--p', Math.min(100, Math.round(v * 160)) + '%'); }
+function mRangeEnergy(loBin, hiBin) {
+  const a = Math.max(1, loBin), z = Math.min(1023, Math.max(a, hiBin));
+  let sum = 0, peak = 0;
+  for (let i = a; i <= z; i++) {
+    const x = mFq[i];
+    sum += x;
+    if (x > peak) peak = x;
+  }
+  const avg = sum / ((z - a + 1) * 255);
+  return avg * 0.68 + (peak / 255) * 0.32;
+}
+function mUpdateMeters(live, reduced) {
+  for (let i = 0; i < METER_BANDS.length; i++) {
+    const [lo, hi, gain] = METER_BANDS[i];
+    const target = live ? Math.min(1, Math.pow(mBand(lo, hi), 0.92) * gain) : 0;
+    const prev = mMeterVals[i];
+    const cur = target > prev ? prev + (target - prev) * 0.52 : prev + (target - prev) * 0.18;
+    mMeterVals[i] = cur < 0.004 ? 0 : cur;
+    if (reduced) {
+      mMeterPeaks[i] = mMeterVals[i];
+    } else {
+      mMeterPeaks[i] = Math.max(mMeterVals[i], mMeterPeaks[i] - (live ? 0.0085 : 0.025));
+      if (mMeterPeaks[i] < 0.01) mMeterPeaks[i] = 0;
+    }
+    const pct = Math.min(100, Math.round(mMeterVals[i] * 100));
+    const pkPct = Math.min(100, Math.round(mMeterPeaks[i] * 100));
+    const node = mBandNodes[i];
+    if (node.bar) {
+      node.bar.style.setProperty('--p', pct + '%');
+      node.bar.style.setProperty('--pk', pkPct + '%');
+      node.bar.style.setProperty('--pko', pkPct > 3 ? '0.85' : '0');
+    }
+    if (node.val) node.val.textContent = pct + '%';
+    if (node.wrap) node.wrap.classList.toggle('hot', pct >= 62);
+  }
+}
 function mRoundRect(x, y, w, h) {
   mG.beginPath();
   if (mG.roundRect) mG.roundRect(x, y, w, Math.max(h, 1), Math.min(w / 2, h / 2));
@@ -3082,92 +3148,274 @@ function drawViz(ts) {
   if (!mG || !mVW || !mVH) return;
   const reduced = mReducedMotionMQ.matches;
   const live = mSample(ts / 1000);
-  const bass = mBand(30, 150), voice = mBand(300, 3400), treble = mBand(6000, 16000);
-  mBassAvg = mBassAvg * 0.96 + bass * 0.04;
+  const bass = mBand(30, 150);
+  mBassAvg = mBassAvg * 0.95 + bass * 0.05;
 
-  if (!reduced && live && bass > mBassAvg * 1.22 + 0.04 && ts - mLastBeat > 190) {
+  if (!reduced && live && bass > mBassAvg * 1.2 + 0.04 && ts - mLastBeat > 220) {
+    if (mLastBeat > 0) {
+      const dt = ts - mLastBeat;
+      if (dt >= 300 && dt <= 1200) {
+        mBeatTimes.push(dt);
+        if (mBeatTimes.length > 6) mBeatTimes.shift();
+      }
+    }
     mLastBeat = ts;
     mPulse = 1;
-    const d = $('#beatDot');
-    if (d) { d.classList.add('hit'); setTimeout(() => d.classList.remove('hit'), 90); }
+    if (mBeatDot) { mBeatDot.classList.add('hit'); setTimeout(() => mBeatDot.classList.remove('hit'), 100); }
+    if (mBpmEl && mBeatTimes.length >= 3) {
+      const avgDt = mBeatTimes.reduce((a, b) => a + b, 0) / mBeatTimes.length;
+      const bpm = Math.round(60000 / avgDt);
+      if (bpm >= 55 && bpm <= 200) mBpmEl.textContent = bpm + ' BPM';
+    }
+  } else if (!live && mBpmEl) {
+    if (mBeatTimes.length) mBeatTimes.length = 0;
+    mLastBeat = 0;
+    mBpmEl.textContent = '-- BPM';
   }
-  mPulse = reduced ? 0 : mPulse * 0.9;
+  mPulse = reduced ? 0 : mPulse * 0.89;
   if (mStage) mStage.style.setProperty('--beat', mPulse.toFixed(3));
-  mSetBar($('#mBass'), live ? bass : 0);
-  mSetBar($('#mVoice'), live ? voice : 0);
-  mSetBar($('#mTreble'), live ? treble : 0);
+  mUpdateMeters(live, reduced);
 
   mG.clearRect(0, 0, mVW, mVH);
+  const isLight = document.documentElement.dataset.theme === 'light';
   const cs = getComputedStyle(document.documentElement);
   const gold = cs.getPropertyValue('--gold').trim() || '#edb877';
   const ink = cs.getPropertyValue('--ink').trim() || '#fff';
-  const maxBin = Math.floor(16000 / mBinHz());
+  const cLo = isLight ? '#8f4f06' : '#b86e20';
+  const cMid = isLight ? '#c2761a' : gold;
+  const cHi = isLight ? '#e8a244' : '#fff0d1';
+  const maxBin = Math.floor(16500 / mBinHz());
   mG.globalAlpha = 1;
 
   if (mVizMode === 'bars' || reduced) {
-    const N = Math.max(24, Math.min(96, Math.floor(mVW / 12))), bw = mVW / N, usable = mVH * (mVW < 520 ? 0.44 : 0.58);
+    const N = Math.max(28, Math.min(84, Math.floor(mVW / 11)));
+    const bw = mVW / N;
+    const floorY = mVH - 12;
+    const usable = mVH * (mVW < 520 ? 0.44 : 0.56);
+    const barGrad = mG.createLinearGradient(0, floorY, 0, floorY - usable);
+    barGrad.addColorStop(0, cLo);
+    barGrad.addColorStop(0.58, cMid);
+    barGrad.addColorStop(1, cHi);
+
     for (let i = 0; i < N; i++) {
-      const idx = Math.min(1023, Math.floor(Math.pow(i / N, 1.6) * maxBin) + 1);
-      const v = Math.pow(mFq[idx] / 255, 1.25);
+      const b0 = Math.floor(Math.pow(i / N, 1.55) * maxBin) + 1;
+      const b1 = Math.floor(Math.pow((i + 1) / N, 1.55) * maxBin) + 1;
+      const raw = Math.pow(mRangeEnergy(b0, b1), 1.15);
+      const prev = mSmooth[i];
+      const v = reduced ? raw : (raw > prev ? prev + (raw - prev) * 0.55 : prev + (raw - prev) * 0.22);
+      mSmooth[i] = v;
       const h = Math.max(4, v * usable);
-      mG.fillStyle = gold;
-      mG.globalAlpha = 0.35 + v * 0.65;
-      mRoundRect(i * bw + bw * 0.18, mVH - h, bw * 0.64, h);
+      const x = i * bw + bw * 0.16;
+      const w = Math.max(2, bw * 0.68);
+
+      mG.fillStyle = barGrad;
+      mG.globalAlpha = 0.42 + v * 0.58;
+      mRoundRect(x, floorY - h, w, h);
+
+      // Subtle floor reflection
       if (!reduced) {
-        mPeaks[i] = Math.max(v, mPeaks[i] - 0.007);
-        mG.globalAlpha = 0.55;
-        mG.fillStyle = ink;
-        mG.fillRect(i * bw + bw * 0.18, mVH - mPeaks[i] * usable - 7, bw * 0.64, 2);
+        mG.globalAlpha = 0.12 + v * 0.14;
+        mG.fillStyle = cLo;
+        mRoundRect(x, floorY + 2, w, Math.min(10, h * 0.16));
+
+        mPeaks[i] = Math.max(v, mPeaks[i] - 0.008);
+        const py = floorY - mPeaks[i] * usable - 5;
+        mG.globalAlpha = 0.4 + mPeaks[i] * 0.55;
+        mG.fillStyle = mPeaks[i] > 0.68 ? cHi : ink;
+        mG.fillRect(x, py, w, 2);
       }
     }
+  } else if (mVizMode === 'mirror') {
+    const N = Math.max(28, Math.min(80, Math.floor(mVW / 12)));
+    const bw = mVW / N;
+    const midY = mVH * 0.64;
+    const upMax = mVH * (mVW < 520 ? 0.30 : 0.36);
+    const dnMax = mVH * 0.22;
+
+    // Subtle glowing horizon
+    const hz = mG.createLinearGradient(0, midY, mVW, midY);
+    hz.addColorStop(0, 'transparent');
+    hz.addColorStop(0.2, cMid);
+    hz.addColorStop(0.5, cHi);
+    hz.addColorStop(0.8, cMid);
+    hz.addColorStop(1, 'transparent');
+    mG.strokeStyle = hz;
+    mG.lineWidth = 1.2;
+    mG.globalAlpha = 0.32 + mPulse * 0.4;
+    mG.beginPath();
+    mG.moveTo(0, midY);
+    mG.lineTo(mVW, midY);
+    mG.stroke();
+
+    const upGrad = mG.createLinearGradient(0, midY, 0, midY - upMax);
+    upGrad.addColorStop(0, cLo);
+    upGrad.addColorStop(0.6, cMid);
+    upGrad.addColorStop(1, cHi);
+    const dnGrad = mG.createLinearGradient(0, midY, 0, midY + dnMax);
+    dnGrad.addColorStop(0, cMid);
+    dnGrad.addColorStop(1, 'transparent');
+
+    for (let i = 0; i < N; i++) {
+      // Symmetrical center-out energy curve
+      const dist = Math.abs((i + 0.5) / N - 0.5) * 2;
+      const b0 = Math.floor(Math.pow(dist, 1.55) * maxBin * 0.85) + 1;
+      const b1 = Math.floor(Math.pow(Math.min(1, dist + 2 / N), 1.55) * maxBin * 0.85) + 1;
+      const raw = Math.pow(mRangeEnergy(b0, b1), 1.12);
+      const prev = mSmooth[i];
+      const v = raw > prev ? prev + (raw - prev) * 0.52 : prev + (raw - prev) * 0.2;
+      mSmooth[i] = v;
+
+      const x = i * bw + bw * 0.18;
+      const w = Math.max(2, bw * 0.64);
+      const uh = Math.max(3, v * upMax);
+      const dh = Math.max(2, v * dnMax);
+
+      mG.fillStyle = upGrad;
+      mG.globalAlpha = 0.48 + v * 0.52;
+      mRoundRect(x, midY - uh - 1, w, uh);
+
+      mG.fillStyle = dnGrad;
+      mG.globalAlpha = 0.26 + v * 0.3;
+      mRoundRect(x, midY + 1, w, dh);
+
+      mPeaks[i] = Math.max(v, mPeaks[i] - 0.0085);
+      mG.fillStyle = cHi;
+      mG.globalAlpha = 0.45 + mPeaks[i] * 0.5;
+      mG.fillRect(x, midY - mPeaks[i] * upMax - 6, w, 2);
+    }
   } else if (mVizMode === 'wave') {
-    const pts = Math.floor(mVW / 3);
-    mG.lineWidth = 3;
+    const pts = Math.max(80, Math.floor(mVW / 3));
+    const midY = mVH * 0.63;
+    const amp = mVH * (0.28 + mPulse * 0.06);
+
+    // Subtle center baseline
+    mG.strokeStyle = cMid;
+    mG.lineWidth = 1;
+    mG.globalAlpha = 0.14;
+    mG.beginPath();
+    mG.moveTo(0, midY);
+    mG.lineTo(mVW, midY);
+    mG.stroke();
+
+    // Soft area fill under primary wave
+    const fillGrad = mG.createLinearGradient(0, midY - amp, 0, mVH);
+    fillGrad.addColorStop(0, cMid);
+    fillGrad.addColorStop(1, 'transparent');
+    mG.beginPath();
+    for (let i = 0; i <= pts; i++) {
+      const idx = Math.floor((i / pts) * (mWv.length - 1));
+      const y = midY + ((mWv[idx] - 128) / 128) * amp;
+      i ? mG.lineTo((i / pts) * mVW, y) : mG.moveTo(0, y);
+    }
+    mG.lineTo(mVW, mVH);
+    mG.lineTo(0, mVH);
+    mG.closePath();
+    mG.fillStyle = fillGrad;
+    mG.globalAlpha = isLight ? 0.14 : 0.18;
+    mG.fill();
+
+    // Primary + mirrored harmonic echo ribbons
     mG.lineJoin = 'round';
-    mG.strokeStyle = gold;
-    mG.shadowColor = gold;
-    mG.shadowBlur = 14;
-    for (const k of [1, -1]) {
-      mG.globalAlpha = k === 1 ? 1 : 0.25;
+    mG.lineCap = 'round';
+    const strokeGrad = mG.createLinearGradient(0, 0, mVW, 0);
+    strokeGrad.addColorStop(0, cLo);
+    strokeGrad.addColorStop(0.5, cHi);
+    strokeGrad.addColorStop(1, cLo);
+
+    for (const layer of [
+      { k: -0.65, lw: 1.8, alpha: 0.28, blur: 0, shift: 14 },
+      { k: 1, lw: 3, alpha: 0.96, blur: 16, shift: 0 },
+    ]) {
+      mG.lineWidth = layer.lw;
+      mG.strokeStyle = strokeGrad;
+      mG.shadowColor = cMid;
+      mG.shadowBlur = layer.blur;
+      mG.globalAlpha = layer.alpha;
       mG.beginPath();
       for (let i = 0; i <= pts; i++) {
-        const y = mVH * 0.62 + k * ((mWv[Math.floor((i / pts) * (mWv.length - 1))] - 128) / 128) * mVH * 0.3;
+        const idx = (Math.floor((i / pts) * (mWv.length - 1)) + layer.shift) % mWv.length;
+        const y = midY + layer.k * ((mWv[idx] - 128) / 128) * amp;
         i ? mG.lineTo((i / pts) * mVW, y) : mG.moveTo(0, y);
       }
       mG.stroke();
     }
     mG.shadowBlur = 0;
   } else {
-    const cx = mVW / 2, cy = mVH * 0.6, base = Math.min(mVW, mVH) * 0.17 * (1 + mPulse * 0.12), N = 96;
-    mRot += 0.004;
-    const gr = mG.createRadialGradient(cx, cy, base * 0.2, cx, cy, base * 1.6);
-    gr.addColorStop(0, gold);
+    const cx = mVW / 2, cy = mVH * 0.6;
+    const minDim = Math.min(mVW, mVH);
+    const base = minDim * 0.165 * (1 + mPulse * 0.13);
+    const N = 96;
+    mRot += 0.0045 + mPulse * 0.006;
+
+    // Ambient radial core bloom
+    const gr = mG.createRadialGradient(cx, cy, base * 0.15, cx, cy, base * 2.0);
+    gr.addColorStop(0, cHi);
+    gr.addColorStop(0.38, cMid);
     gr.addColorStop(1, 'transparent');
-    mG.globalAlpha = 0.12 + mPulse * 0.35;
+    mG.globalAlpha = 0.13 + mPulse * 0.34;
     mG.fillStyle = gr;
     mG.beginPath();
-    mG.arc(cx, cy, base * 1.6, 0, Math.PI * 2);
+    mG.arc(cx, cy, base * 2.0, 0, Math.PI * 2);
     mG.fill();
+
+    // Outer frequency rays
     mG.lineCap = 'round';
-    mG.lineWidth = 3;
-    mG.strokeStyle = gold;
+    mG.lineWidth = 2.6;
     for (let i = 0; i < N; i++) {
       const j = i < N / 2 ? i : N - i;
-      const idx = Math.min(1023, Math.floor(Math.pow(j / (N / 2), 1.5) * maxBin * 0.7) + 1);
-      const v = mFq[idx] / 255;
-      const len = v * Math.min(mVW, mVH) * 0.32 + 3;
+      const b0 = Math.floor(Math.pow(j / (N / 2), 1.48) * maxBin * 0.72) + 1;
+      const b1 = Math.floor(Math.pow((j + 1) / (N / 2), 1.48) * maxBin * 0.72) + 1;
+      const raw = mRangeEnergy(b0, b1);
+      const prev = mSmooth[i];
+      const v = raw > prev ? prev + (raw - prev) * 0.5 : prev + (raw - prev) * 0.2;
+      mSmooth[i] = v;
+
+      const len = v * minDim * 0.31 + 4;
       const a = (i / N) * Math.PI * 2 + mRot;
-      mG.globalAlpha = 0.3 + v * 0.7;
+      const x1 = cx + Math.cos(a) * base;
+      const y1 = cy + Math.sin(a) * base;
+      const x2 = cx + Math.cos(a) * (base + len);
+      const y2 = cy + Math.sin(a) * (base + len);
+
+      mG.strokeStyle = v > 0.62 ? cHi : cMid;
+      mG.globalAlpha = 0.32 + v * 0.68;
       mG.beginPath();
-      mG.moveTo(cx + Math.cos(a) * base, cy + Math.sin(a) * base);
-      mG.lineTo(cx + Math.cos(a) * (base + len), cy + Math.sin(a) * (base + len));
+      mG.moveTo(x1, y1);
+      mG.lineTo(x2, y2);
       mG.stroke();
     }
-    mG.globalAlpha = 0.5;
-    mG.lineWidth = 2;
+
+    // Counter-rotating inner dashed harmonic ring
+    mG.save();
+    mG.translate(cx, cy);
+    mG.rotate(-mRot * 1.6);
+    mG.strokeStyle = cHi;
+    mG.globalAlpha = 0.45 + mPulse * 0.35;
+    mG.lineWidth = 1.8;
+    mG.setLineDash([6, 6]);
     mG.beginPath();
-    mG.arc(cx, cy, base * 0.9, 0, Math.PI * 2);
+    mG.arc(0, 0, base * 0.84, 0, Math.PI * 2);
     mG.stroke();
+    mG.setLineDash([]);
+    mG.restore();
+
+    // Solid core ring + 8 orbiting accent sparks
+    mG.globalAlpha = 0.55;
+    mG.strokeStyle = cMid;
+    mG.lineWidth = 1.6;
+    mG.beginPath();
+    mG.arc(cx, cy, base * 0.96, 0, Math.PI * 2);
+    mG.stroke();
+
+    for (let s = 0; s < 8; s++) {
+      const a = (s / 8) * Math.PI * 2 - mRot * 1.25;
+      const r = base * (1.28 + mMeterVals[s] * 0.55);
+      mG.fillStyle = cHi;
+      mG.globalAlpha = 0.28 + mMeterVals[s] * 0.65;
+      mG.beginPath();
+      mG.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.8 + mMeterVals[s] * 2.2, 0, Math.PI * 2);
+      mG.fill();
+    }
   }
   mG.globalAlpha = 1;
 }
