@@ -70,6 +70,7 @@ function createApp(options = {}) {
     selectRemoteStreams: remoteStream.selectRemoteStreams,
     assertSafeRemoteUrl: async (uStr) => (await assertSafeUrl(uStr)).parsed,
     getMaxStreams: () => Number(config.maxStreams) || 4,
+    getExternalStreams: () => jobLimiter.stats().activeStreams,
     log: (tag, msg) => log(`[${tag}] ${msg}`),
   });
 
@@ -85,7 +86,7 @@ function createApp(options = {}) {
     rateLimit: apiRateLimit,
     log,
     onCompleted: (job) => {
-      library.scanAll().catch(() => {});
+      library.scanAll(true).catch(() => {});
       if (!job || job.mode === 'audio' || job.audioOnly) {
         music.onAudioDownloadCompleted(job?.outputPath || job?.filePath || '').catch(() => {});
       }
@@ -185,12 +186,13 @@ function createApp(options = {}) {
       if (method === 'GET' && pathname === '/api/status') {
         const paths = toolManager.getPaths();
         const stats = jobLimiter.stats();
+        const isPublic = config.mode === 'public';
         return json(res, 200, {
           mode: config.mode,
-          isLocalHost: Boolean(access.local),
-          lanAccess: Boolean(config.lanAccess),
-          lanUrls: getLanAddresses().map(ip => `http://${ip}:${config.port}`),
-          lanDevices: auth.listDevices(),
+          isLocalHost: !isPublic && Boolean(access.local),
+          lanAccess: !isPublic && Boolean(config.lanAccess),
+          lanUrls: isPublic ? [] : getLanAddresses().map(ip => `http://${ip}:${config.port}`),
+          lanDevices: isPublic ? [] : auth.listDevices(),
           tools: {
             ffmpeg: Boolean(paths.ffmpeg),
             ffprobe: Boolean(paths.ffprobe),
@@ -203,7 +205,7 @@ function createApp(options = {}) {
           maxDownloads: stats.maxDownloads,
           abrSegmentDuration: abr.SEG_DURATION,
           uptimeSec: Math.floor((Date.now() - bootAt) / 1000),
-          folders: access.local
+          folders: (!isPublic && access.local)
             ? {
               libraryFolder: config.libraryFolder,
               downloadFolder: config.downloadFolder,
@@ -211,7 +213,7 @@ function createApp(options = {}) {
               audioDownloadFolder: config.audioDownloadFolder,
             }
             : undefined,
-          ...(access.local && config.lanAccess && config.lanPin ? { lanPin: config.lanPin } : {}),
+          ...(!isPublic && access.local && config.lanAccess && config.lanPin ? { lanPin: config.lanPin } : {}),
           defaults: {
             defaultContainer: config.defaultContainer,
             defaultQuality: config.defaultQuality,
@@ -293,6 +295,8 @@ function createApp(options = {}) {
         }
 
         if (!options.noSaveConfig) saveConfig(baseDir, config);
+        library.invalidateScan();
+        music.scanAll(true).catch(() => {});
         audit.log('settings saved', 'localhost');
         return json(res, 200, {
           ok: true,
@@ -357,6 +361,7 @@ function createApp(options = {}) {
     close: () => {
       abr.closeAll();
       downloader.closeAll();
+      library.flush();
       return new Promise(resolve => server.close(() => resolve()));
     },
   };

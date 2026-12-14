@@ -69,8 +69,17 @@ function checkCsrf(req) {
 
 function createRateLimiter({ windowMs = 60_000, max = 30 } = {}) {
   const hits = new Map(); // key -> number[]
+  function pruneStale(now) {
+    const cutoff = now - windowMs;
+    for (const [k, arr] of hits.entries()) {
+      const next = arr.filter(ts => ts > cutoff);
+      if (next.length) hits.set(k, next);
+      else hits.delete(k);
+    }
+  }
   return function check(key) {
     const now = Date.now();
+    if (hits.size > 500 && !hits.has(key)) pruneStale(now);
     const cutoff = now - windowMs;
     const arr = (hits.get(key) || []).filter(ts => ts > cutoff);
     if (arr.length >= max) {
@@ -83,13 +92,24 @@ function createRateLimiter({ windowMs = 60_000, max = 30 } = {}) {
   };
 }
 
+function hasProxyForwardHeaders(req) {
+  return Boolean(
+    req?.headers?.['x-forwarded-for'] ||
+    req?.headers?.['x-real-ip'] ||
+    req?.headers?.['forwarded'] ||
+    req?.headers?.['cf-connecting-ip']
+  );
+}
+
 /**
  * Checks peer IP, LAN/Public mode, and authentication.
  */
 function checkAccess(req, pathname, { getConfig, auth }) {
   const cfg = getConfig();
   const peerIp = normalizeIP(req.socket?.remoteAddress || '127.0.0.1');
-  const local = isLoopback(peerIp);
+  // Do not treat proxied requests arriving over loopback as localhost admin unless explicitly trusted
+  const trustProxy = process.env.TRUST_PROXY === '1';
+  const local = isLoopback(peerIp) && (trustProxy || !hasProxyForwardHeaders(req));
 
   // Public mode restrictions
   if (cfg.mode === 'public') {
@@ -99,21 +119,24 @@ function checkAccess(req, pathname, { getConfig, auth }) {
       pathname.startsWith('/api/music/') ||
       pathname === '/api/bridge/recent' ||
       pathname === '/api/settings' ||
-      pathname === '/api/audit'
+      pathname === '/api/audit' ||
+      pathname.startsWith('/api/lan/') ||
+      pathname === '/api/events'
     ) {
       return { ok: false, status: 403, error: 'Disabled in public mode.' };
     }
     if (pathname.startsWith('/api/bridge/')) {
-      if (cfg.publicToken) {
-        const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-        const hdr = String(req.headers['x-public-token'] || '').trim();
-        const provided = bearer || hdr;
-        if (!timingSafeCompare(provided, cfg.publicToken)) {
-          return { ok: false, status: 401, error: 'Valid public token required.' };
-        }
+      if (!cfg.publicToken) {
+        return { ok: false, status: 403, error: 'Public bridge is disabled until PUBLIC_TOKEN is configured.' };
+      }
+      const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+      const hdr = String(req.headers['x-public-token'] || '').trim();
+      const provided = bearer || hdr;
+      if (!timingSafeCompare(provided, cfg.publicToken)) {
+        return { ok: false, status: 401, error: 'Valid public token required.' };
       }
     }
-    return { ok: true, local, peerIp };
+    return { ok: true, local: false, peerIp };
   }
 
   // Local mode

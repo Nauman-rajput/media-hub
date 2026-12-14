@@ -64,6 +64,61 @@ test('Public mode disables downloader, library, settings, audit and enforces pub
     // Bridge resolve without token -> 401
     const noTok = await req(port, 'POST', '/api/bridge/resolve', { 'Content-Type': 'application/json' }, JSON.stringify({ url: 'https://example.com/a.mp4' }));
     assert.equal(noTok.status, 401);
+
+    // Public mode blocks /api/events and /api/lan/devices and sanitizes /api/status
+    assert.equal((await req(port, 'GET', '/api/events')).status, 403);
+    assert.equal((await req(port, 'GET', '/api/lan/devices')).status, 403);
+    const pubStatus = await req(port, 'GET', '/api/status');
+    assert.equal(pubStatus.status, 200);
+    const pubData = JSON.parse(pubStatus.text);
+    assert.equal(pubData.isLocalHost, false);
+    assert.equal(pubData.lanAccess, false);
+    assert.deepEqual(pubData.lanUrls, []);
+    assert.deepEqual(pubData.lanDevices, []);
+
+    // Valid public token passes access check (fails validation later, not 401/403)
+    const withTok = await req(port, 'POST', '/api/bridge/resolve', {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer secret-pub-token-123',
+    }, JSON.stringify({ url: 'http://127.0.0.1/blocked' }));
+    assert.notEqual(withTok.status, 401);
+    assert.notEqual(withTok.status, 403);
+
+    // Empty PUBLIC_TOKEN in public mode must fail closed with 403
+    const appNoTok = createApp({
+      baseDir: path.resolve(__dirname, '..'),
+      noSaveConfig: true,
+      config: { mode: 'public', publicToken: '' },
+    });
+    await new Promise(r => appNoTok.server.listen(0, '127.0.0.1', r));
+    try {
+      const closedRes = await req(appNoTok.server.address().port, 'POST', '/api/bridge/resolve', { 'Content-Type': 'application/json' }, JSON.stringify({ url: 'https://example.com/a.mp4' }));
+      assert.equal(closedRes.status, 403);
+    } finally {
+      await appNoTok.close();
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('Reverse-proxy forwarded headers over loopback do not grant localhost admin access', async () => {
+  const app = createApp({ baseDir: path.resolve(__dirname, '..'), noSaveConfig: true, config: { lanAccess: false } });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const port = app.server.address().port;
+  try {
+    const auditRes = await req(port, 'GET', '/api/audit', { 'X-Forwarded-For': '203.0.113.5' });
+    assert.equal(auditRes.status, 403);
+
+    const settingsRes = await req(port, 'POST', '/api/settings', {
+      'X-Forwarded-For': '203.0.113.5',
+      'Content-Type': 'application/json',
+    }, '{}');
+    assert.equal(settingsRes.status, 403);
+
+    // Without proxy headers the same loopback peer is still localhost admin
+    const localRes = await req(port, 'GET', '/api/audit');
+    assert.equal(localRes.status, 200);
   } finally {
     await app.close();
   }

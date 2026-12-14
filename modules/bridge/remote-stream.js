@@ -1,11 +1,13 @@
 'use strict';
 
 // Remote URL validation, SSRF checks, yt-dlp (with impersonate + JS runtime) and HTML/embed extraction.
-const http = require('node:http');
-const https = require('node:https');
-const dns = require('node:dns');
-const net = require('node:net');
 const { execFile } = require('node:child_process');
+const {
+  isBlockedIPv4,
+  isBlockedRemoteIP,
+  assertSafeUrl,
+  openPinnedHttp,
+} = require('../../core/net');
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|webm|ogv|mov|mkv|avi|wmv|flv|ts|m2ts|mpg|mpeg|3gp)(\?|$)/i;
 const PLAYLIST_EXT_RE = /\.(m3u8|mpd)(\?|$)/i;
@@ -14,62 +16,17 @@ const SAFE_HEADER_NAMES = ['user-agent', 'referer', 'origin', 'cookie', 'accept-
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const IGNORED_IFRAME_RE = /doubleclick|googlesyndication|googletagmanager|google-analytics|recaptcha|hcaptcha|turnstile|cloudflare\.com\/cdn-cgi|facebook\.com\/plugins|platform\.twitter\.com\/widgets|addthis|sharethis|disqus/i;
 
-function isBlockedIPv4(ip) {
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a >= 224) return true;
-  return false;
-}
-
-function isBlockedRemoteIP(ip) {
-  const normalized = String(ip || '').toLowerCase().replace(/%.*$/, '');
-  if (!normalized) return true;
-  if (net.isIP(normalized) === 4) return isBlockedIPv4(normalized);
-  if (net.isIP(normalized) !== 6) return true;
-  if (normalized === '::' || normalized === '::1') return true;
-  if (normalized.startsWith('::ffff:')) return isBlockedIPv4(normalized.slice(7));
-  if (/^fe[89ab][0-9a-f]:/i.test(normalized) || /^fe[89ab][0-9a-f]$/i.test(normalized)) return true;
-  if (/^f[cd][0-9a-f]{2}:/i.test(normalized)) return true;
-  return false;
-}
-
 async function assertSafeRemoteUrl(rawUrl, options = {}) {
-  let parsed;
-  try { parsed = new URL(String(rawUrl || '').trim()); }
-  catch { throw new Error('Enter a valid http:// or https:// video URL.'); }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error('Only http:// and https:// URLs are supported.');
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('URLs with embedded credentials are not supported.');
-  }
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (!host || host === 'localhost' || host.endsWith('.localhost')) {
+  try {
+    const res = await assertSafeUrl(rawUrl, options);
+    return res.parsed;
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/Could not resolve/i.test(msg)) throw new Error('Could not resolve that website address.');
+    if (/Only http/i.test(msg)) throw new Error('Only http:// and https:// URLs are supported.');
+    if (/valid http/i.test(msg)) throw new Error('Enter a valid http:// or https:// video URL.');
     throw new Error('Local or private network URLs cannot be streamed.');
   }
-  if (net.isIP(host)) {
-    if (isBlockedRemoteIP(host)) throw new Error('Local or private network URLs cannot be streamed.');
-    return parsed;
-  }
-  if (options.skipDns) return parsed;
-  const lookup = options.lookup || ((hostname, opts) => dns.promises.lookup(hostname, opts));
-  let records;
-  try { records = await lookup(host, { all: true }); }
-  catch { throw new Error('Could not resolve that website address.'); }
-  if (!Array.isArray(records) || !records.length) {
-    throw new Error('Could not resolve that website address.');
-  }
-  for (const record of records) {
-    if (isBlockedRemoteIP(record.address)) {
-      throw new Error('Local or private network URLs cannot be streamed.');
-    }
-  }
-  return parsed;
 }
 
 function sanitizeHeaders(input = {}) {
@@ -87,39 +44,21 @@ function buildFfmpegHeaders(headers = {}) {
   return Object.entries(safe).map(([key, value]) => `${key}: ${value}\r\n`).join('');
 }
 
-async function openRemoteHttp(rawUrl, { method = 'GET', headers = {}, maxRedirects = 6, timeoutMs = 15000, lookup, skipDns, assertSafeUrl = assertSafeRemoteUrl } = {}) {
-  let currentUrl = rawUrl;
-  for (let hop = 0; hop <= maxRedirects; hop++) {
-    const parsed = await assertSafeUrl(currentUrl, { lookup, skipDns });
-    const client = parsed.protocol === 'https:' ? https : http;
-    const result = await new Promise((resolve, reject) => {
-      const req = client.request(parsed, {
-        method,
-        headers: {
-          'User-Agent': BROWSER_UA,
-          'Accept': '*/*',
-          'Accept-Language': 'en-US,en;q=0.9',
-          ...sanitizeHeaders(headers),
-          ...(headers.Range ? { Range: headers.Range } : {}),
-          ...(headers['If-Range'] ? { 'If-Range': headers['If-Range'] } : {}),
-        },
-        timeout: timeoutMs,
-      }, res => resolve({ req, res, url: parsed.toString() }));
-      req.on('timeout', () => { req.destroy(new Error('Remote server timed out.')); });
-      req.on('error', reject);
-      req.end();
-    });
-    const status = result.res.statusCode || 0;
-    const location = result.res.headers.location;
-    if ([301, 302, 303, 307, 308].includes(status) && location) {
-      result.res.resume();
-      if (hop === maxRedirects) throw new Error('Too many redirects from remote URL.');
-      currentUrl = new URL(location, result.url).toString();
-      continue;
-    }
-    return result;
-  }
-  throw new Error('Too many redirects from remote URL.');
+async function openRemoteHttp(rawUrl, { method = 'GET', headers = {}, maxRedirects = 6, timeoutMs = 15000, lookup } = {}) {
+  return openPinnedHttp(rawUrl, {
+    method,
+    maxRedirects,
+    timeoutMs,
+    lookup,
+    headers: {
+      'User-Agent': BROWSER_UA,
+      'Accept': '*/*',
+      'Accept-Language': 'en-US,en;q=0.9',
+      ...sanitizeHeaders(headers),
+      ...(headers.Range ? { Range: headers.Range } : {}),
+      ...(headers['If-Range'] ? { 'If-Range': headers['If-Range'] } : {}),
+    },
+  });
 }
 
 async function readTextLimited(stream, maxBytes = 1536 * 1024) {

@@ -109,16 +109,19 @@ function createDownloaderModule({ baseDir, getConfig, eventHub, jobLimiter, audi
 
     if (method === 'GET' && pathname === '/api/dl/files/thumbnail') {
       const fp = manager.resolveThumbnailFile(u.searchParams.get('path') || '');
-      if (!fp || !fs.existsSync(fp)) { res.writeHead(404); res.end(); return true; }
+      if (!fp) { res.writeHead(404); res.end(); return true; }
       const ext = path.extname(fp).toLowerCase();
       res.writeHead(200, { 'Content-Type': MIME[ext] || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
-      fs.createReadStream(fp).pipe(res);
+      const stream = fs.createReadStream(fp);
+      stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+      res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
+      stream.pipe(res);
       return true;
     }
 
     if (method === 'GET' && pathname === '/api/dl/files/stream') {
       const fp = manager.resolveDownloadFile(u.searchParams.get('path') || '');
-      if (!fp || !fs.existsSync(fp)) return json(res, 404, { error: 'File not found.' });
+      if (!fp) return json(res, 404, { error: 'File not found.' });
       sendRangeFile(req, res, fp, { download: u.searchParams.get('download') === '1' });
       return true;
     }

@@ -5,11 +5,10 @@
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
-const dns = require('node:dns');
-const net = require('node:net');
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { spawn, execFile } = require('node:child_process');
+const { isBlockedIPv4, isBlockedRemoteIP, assertSafeUrl } = require('../../core/net');
 
 const VIDEO_CONTAINERS = new Set(['mkv', 'mp4', 'webm']);
 const AUDIO_CONTAINERS = new Set(['mp3', 'm4a', 'opus', 'flac', 'wav']);
@@ -29,69 +28,18 @@ function cleanInputUrl(rawUrl) {
   return text;
 }
 
-function isBlockedIPv4(ip) {
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a >= 224) return true;
-  return false;
-}
-
-function isBlockedRemoteIP(ip) {
-  const normalized = String(ip || '').toLowerCase().replace(/%.*$/, '');
-  if (!normalized) return true;
-  if (net.isIP(normalized) === 4) return isBlockedIPv4(normalized);
-  if (net.isIP(normalized) !== 6) return true;
-  if (normalized === '::' || normalized === '::1') return true;
-  if (normalized.startsWith('::ffff:')) return isBlockedIPv4(normalized.slice(7));
-  if (/^fe[89ab][0-9a-f]:/i.test(normalized) || /^fe[89ab][0-9a-f]$/i.test(normalized)) return true;
-  if (/^f[cd][0-9a-f]{2}:/i.test(normalized)) return true;
-  return false;
-}
-
 async function assertSafeDownloadUrl(rawUrl, options = {}) {
   const cleaned = cleanInputUrl(rawUrl);
-  let parsed;
   try {
-    parsed = new URL(cleaned);
-  } catch {
-    throw new Error('Enter a valid http:// or https:// video URL.');
-  }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    throw new Error('Only http:// and https:// URLs are supported.');
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('URLs with embedded credentials are not supported.');
-  }
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (!host || host === 'localhost' || host.endsWith('.localhost')) {
+    const res = await assertSafeUrl(cleaned, options);
+    return res.parsed;
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/Could not resolve/i.test(msg)) throw new Error('Could not resolve that website address.');
+    if (/Only http/i.test(msg)) throw new Error('Only http:// and https:// URLs are supported.');
+    if (/valid http/i.test(msg)) throw new Error('Enter a valid http:// or https:// video URL.');
     throw new Error('Local or private network URLs cannot be downloaded.');
   }
-  if (net.isIP(host)) {
-    if (isBlockedRemoteIP(host)) throw new Error('Local or private network URLs cannot be downloaded.');
-    return parsed;
-  }
-  if (options.skipDns) return parsed;
-  const lookup = options.lookup || ((hostname, opts) => dns.promises.lookup(hostname, opts));
-  let records;
-  try {
-    records = await lookup(host, { all: true });
-  } catch {
-    throw new Error('Could not resolve that website address.');
-  }
-  if (!Array.isArray(records) || !records.length) {
-    throw new Error('Could not resolve that website address.');
-  }
-  for (const record of records) {
-    if (isBlockedRemoteIP(record.address)) {
-      throw new Error('Local or private network URLs cannot be downloaded.');
-    }
-  }
-  return parsed;
 }
 
 function findCommandOnPath(name, envPath = process.env.PATH || '') {
@@ -1100,27 +1048,62 @@ function createDownloadManager(options = {}) {
     });
   }
 
-  function resolveInside(baseDir, relativePath) {
+  function resolveInside(baseDir, relativePath, { allowedExts = null } = {}) {
     const cleaned = String(relativePath || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!cleaned || cleaned.includes('\0')) return null;
-    const candidate = path.resolve(baseDir, cleaned);
-    const rel = path.relative(baseDir, candidate);
+    let realBase;
+    try {
+      realBase = fs.realpathSync(baseDir);
+    } catch {
+      return null;
+    }
+    const candidate = path.resolve(realBase, cleaned);
+    const rel = path.relative(realBase, candidate);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-    return candidate;
+    try {
+      const lst = fs.lstatSync(candidate);
+      if (lst.isSymbolicLink() || !lst.isFile()) return null;
+      const realFile = fs.realpathSync(candidate);
+      const realRel = path.relative(realBase, realFile);
+      if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel)) return null;
+      if (allowedExts) {
+        const ext = path.extname(realFile).toLowerCase();
+        const ok = allowedExts instanceof Set
+          ? allowedExts.has(ext)
+          : Array.isArray(allowedExts)
+            ? allowedExts.includes(ext)
+            : allowedExts instanceof RegExp
+              ? allowedExts.test(path.basename(realFile))
+              : true;
+        if (!ok) return null;
+      }
+      return realFile;
+    } catch {
+      return null;
+    }
   }
 
   function resolveDownloadFile(relativePath) {
-    const videoMatch = resolveInside(getDownloadRoot('video'), relativePath);
-    if (videoMatch && fs.existsSync(videoMatch)) return videoMatch;
-    const audioMatch = resolveInside(getDownloadRoot('audio'), relativePath);
-    if (audioMatch && fs.existsSync(audioMatch)) return audioMatch;
-    return videoMatch;
+    const videoRoot = getDownloadRoot('video');
+    const videoMatch = resolveInside(videoRoot, relativePath, { allowedExts: MEDIA_EXT_RE });
+    if (videoMatch) return videoMatch;
+    const audioRoot = getDownloadRoot('audio');
+    if (audioRoot !== videoRoot) {
+      const audioMatch = resolveInside(audioRoot, relativePath, { allowedExts: MEDIA_EXT_RE });
+      if (audioMatch) return audioMatch;
+    }
+    return null;
   }
 
   function resolveThumbnailFile(relativePath) {
-    const thumbCandidate = resolveInside(getThumbnailRoot(), relativePath);
-    if (thumbCandidate && fs.existsSync(thumbCandidate)) return thumbCandidate;
-    return resolveInside(getDownloadRoot(), relativePath);
+    const thumbRoot = getThumbnailRoot();
+    const thumbCandidate = resolveInside(thumbRoot, relativePath, { allowedExts: THUMB_EXT_ORDER });
+    if (thumbCandidate) return thumbCandidate;
+    const dlRoot = getDownloadRoot();
+    if (dlRoot !== thumbRoot) {
+      return resolveInside(dlRoot, relativePath, { allowedExts: THUMB_EXT_ORDER });
+    }
+    return null;
   }
 
   function closeAll() {

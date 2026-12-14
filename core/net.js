@@ -170,7 +170,7 @@ async function openPinnedHttp(rawUrl, options = {}) {
           ...(options.headers || {}),
         },
         lookup: pinnedLookup,
-        servername: parsed.hostname,
+        ...(net.isIP(normalizeIP(parsed.hostname)) ? {} : { servername: parsed.hostname }),
         timeout: timeoutMs,
       }, res => resolve({ req, res, url: parsed.toString(), address }));
       req.on('timeout', () => req.destroy(new Error('Remote server timed out.')));
