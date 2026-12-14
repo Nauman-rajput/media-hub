@@ -4,6 +4,12 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-15
+
+### Added
+- **Urdu Typography — Jameel Noori Nastaleeq (`v40`)** — added `unicode-range`-scoped (`U+0600–06FF`, `U+0750–077F`, `U+08A0–08FF`, `U+FB50–FDFF`, `U+FE70–FEFF`) **`Jameel Noori Nastaleeq`** `@font-face` (`size-adjust: 122%`) so Urdu/Arabic titles, library cards, Recent Streams, Local Audios, player headings, search inputs, and Command Palette entries render in authentic calligraphic Nastaleeq while English/Latin UI labels stay crisp.
+- **3-Layer Zero-Bloat Font Delivery** — instant local Windows/system font (`local('Jameel Noori Nastaleeq')`), host-served read-only `GET /fonts/jameel-noori-nastaleeq` endpoint (serves local `public/fonts/JameelNooriNastaleeq.{woff2,ttf}` or installed system font offline to Wi-Fi LAN devices with 7-day caching), and pinned jsDelivr `.woff2` fallback (`font-src 'self' data: https://cdn.jsdelivr.net`), plus `.woff2/.woff/.ttf/.otf` MIME types and Nastaleeq-safe line-heights (`1.45`–`1.65`) to prevent ascender/descender clipping.
+
 ## [1.1.1] - 2026-12-14
 
 ### Fixed
@@ -21,7 +27,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Misc** — `core/abr.js` now uses `node:`-prefixed module imports; `package.json` version synced with the changelog; Music module resolves relative config folders against the app directory.
 
 ### Added
-- **Urdu Typography — Jameel Noori Nastaleeq (`v40`)** — added `unicode-range`-scoped (`U+0600–06FF`, `U+0750–077F`, `U+08A0–08FF`, `U+FB50–FDFF`, `U+FE70–FEFF`) **`Jameel Noori Nastaleeq`** `@font-face` (`size-adjust: 122%`) with a 3-layer zero-bloat delivery chain: instant local system font (`local(...)`), host-served `/fonts/jameel-noori-nastaleeq` endpoint (serves local/installed `.woff2`/`.ttf` to Wi-Fi LAN devices offline), and pinned jsDelivr `.woff2` fallback (`font-src 'self' data: https://cdn.jsdelivr.net`), plus Nastaleeq-safe line-heights across titles and inputs.
 - **Self-Contained Portable Setup (`scripts/setup.js`, `SETUP_MEDIA_HUB.bat`, `START_MEDIA_HUB.bat`, `setup_media_hub.sh`)** — fresh ZIP/clone installs now inspect only the `media-hub` folder location and automatically create `Videos/`, `Audios/`, `ffmpeg/`, and `thumbnails/` directly inside it, writing exact paths to `config.json` (while preserving existing `config.json` paths on re-runs); `START_MEDIA_HUB.bat` now checks Node.js and reads the configured port dynamically.
 - **Audio Download Thumbnails & Embedded Cover Art (`v39`)** — audio downloads (`MP3`, `M4A`, `FLAC`, `Opus`) now automatically save a `.jpg` thumbnail (`--write-thumbnail --convert-thumbnails jpg`), embed cover art directly inside the audio file (`--embed-thumbnail`), and attach track metadata (`--add-metadata`); `resolveThumbnailFile` now also resolves audio download folders, and **Library → Local Audios** rows display each track's artwork thumbnail.
 - **Mirror Default Mode & Circular Disc / Orb Thumbnails (`v38` assets)** — made **Mirror** the default Music visualizer style (`Mirror | Bars | Wave | Orb`); added `/api/music/thumb/:id` (serves sidecar/cached thumbnails or extracts embedded cover art via FFmpeg) and bridge stream `thumbnail` persistence + YouTube thumbnail fallback; renders the track/video thumbnail inside the spinning vinyl disc (`.disc`) across `Mirror`, `Bars`, and `Wave` modes and centered inside the glowing frequency ring in `Orb` mode (`.orb-art`).

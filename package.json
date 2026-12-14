@@ -1,6 +1,6 @@
 {
   "name": "media-hub",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Self-hosted local & LAN media platform with MSE Adaptive Bitrate streaming, yt-dlp downloader, Frame library, disposable LAN PIN, and zero npm dependencies.",
   "main": "server.js",
   "scripts": {
