@@ -2220,10 +2220,12 @@ let mVol = 0.8, mMuted = false, mSeeking = false, mLastHistSave = 0, mOffsetSec 
 const VIZ_MODES = new Set(['bars', 'mirror', 'wave', 'orb']);
 let mVizMode = VIZ_MODES.has(store.get('vizMode', 'bars')) ? store.get('vizMode', 'bars') : 'bars';
 let mVizOn = store.get('viz', true);
-let mVW = 0, mVH = 0, mPulse = 0, mBassAvg = 0, mLastBeat = 0, mRot = 0;
+let mVW = 0, mVH = 0, mPulse = 0, mGlow = 0, mBassAvg = 0, mLastBeat = 0, mRot = 0, mBeatHitTimer = 0;
 const mBeatTimes = [];
 const mReducedMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
-const mFq = new Uint8Array(1024), mWv = new Uint8Array(2048);
+const mFq = new Uint8Array(1024), mPrevFq = new Uint8Array(1024), mWv = new Uint8Array(2048);
+const mFluxHist = new Float32Array(42);
+let mFluxIdx = 0, mFluxCount = 0;
 const mPeaks = new Float32Array(160), mSmooth = new Float32Array(160);
 const mMeterVals = new Float32Array(8), mMeterPeaks = new Float32Array(8);
 
@@ -3250,6 +3252,15 @@ function mBand(lo, hi) {
   for (let i = a; i <= z; i++) s += mFq[i];
   return s / ((z - a + 1) * 255);
 }
+function mSpectralFlux(lo, hi) {
+  const b = mBinHz(), a = Math.max(1, Math.floor(lo / b)), z = Math.min(1023, Math.ceil(hi / b));
+  let sum = 0;
+  for (let i = a; i <= z; i++) {
+    const diff = mFq[i] - mPrevFq[i];
+    if (diff > 0) sum += diff;
+  }
+  return sum / ((z - a + 1) * 255);
+}
 function mRangeEnergy(loBin, hiBin) {
   const a = Math.max(1, loBin), z = Math.min(1023, Math.max(a, hiBin));
   let sum = 0, peak = 0;
@@ -3298,22 +3309,64 @@ function drawViz(ts) {
   const reduced = mReducedMotionMQ.matches;
   const live = mSample(ts / 1000);
   const bass = mBand(30, 150);
+  const lowFlux = live ? mSpectralFlux(30, 180) : 0;
+  const midFlux = live ? mSpectralFlux(180, 2400) : 0;
+  const flux = lowFlux * 0.68 + midFlux * 0.32;
+  mPrevFq.set(mFq);
   mBassAvg = mBassAvg * 0.95 + bass * 0.05;
 
-  if (!reduced && live && bass > mBassAvg * 1.2 + 0.04 && ts - mLastBeat > 220) {
+  if (live) {
+    mFluxHist[mFluxIdx] = flux;
+    mFluxIdx = (mFluxIdx + 1) % mFluxHist.length;
+    if (mFluxCount < mFluxHist.length) mFluxCount++;
+  } else {
+    mFluxCount = 0;
+    mFluxIdx = 0;
+  }
+
+  let meanFlux = 0, stdFlux = 0;
+  if (mFluxCount > 4) {
+    for (let i = 0; i < mFluxCount; i++) meanFlux += mFluxHist[i];
+    meanFlux /= mFluxCount;
+    let sq = 0;
+    for (let i = 0; i < mFluxCount; i++) {
+      const d = mFluxHist[i] - meanFlux;
+      sq += d * d;
+    }
+    stdFlux = Math.sqrt(sq / mFluxCount);
+  }
+  const fluxThresh = meanFlux + Math.max(0.016, stdFlux * 1.42);
+  const bassThresh = mBassAvg * 1.24 + 0.045;
+  const isBeat = !reduced && live && ts - mLastBeat > 195 && (
+    (flux > fluxThresh && flux > 0.022) || bass > bassThresh
+  );
+
+  if (isBeat) {
     if (mLastBeat > 0) {
       const dt = ts - mLastBeat;
-      if (dt >= 300 && dt <= 1200) {
+      if (dt >= 280 && dt <= 1250) {
         mBeatTimes.push(dt);
-        if (mBeatTimes.length > 6) mBeatTimes.shift();
+        if (mBeatTimes.length > 8) mBeatTimes.shift();
       }
     }
     mLastBeat = ts;
-    mPulse = 1;
-    if (mBeatDot) { mBeatDot.classList.add('hit'); setTimeout(() => mBeatDot.classList.remove('hit'), 100); }
+    const excess = Math.max(flux - fluxThresh, bass - bassThresh, 0);
+    const strength = Math.min(1, Math.max(0.45, 0.48 + (excess / (fluxThresh + 0.04)) * 0.72));
+    mPulse = Math.max(mPulse, strength);
+    mGlow = Math.max(mGlow, strength * 0.96);
+    if (mBeatDot) {
+      mBeatDot.style.setProperty('--beat-str', strength.toFixed(2));
+      mBeatDot.classList.add('hit');
+      clearTimeout(mBeatHitTimer);
+      mBeatHitTimer = setTimeout(() => mBeatDot.classList.remove('hit'), 115);
+    }
+    if (strength >= 0.72 && (mVizMode === 'orb' || mVizMode === 'mirror')) {
+      spawnVizRipple(mVW / 2, mVH * (mVizMode === 'mirror' ? 0.64 : 0.6));
+    }
     if (mBpmEl && mBeatTimes.length >= 3) {
-      const avgDt = mBeatTimes.reduce((a, b) => a + b, 0) / mBeatTimes.length;
-      const bpm = Math.round(60000 / avgDt);
+      const sorted = [...mBeatTimes].sort((a, b) => a - b);
+      const medDt = sorted[Math.floor(sorted.length / 2)];
+      const bpm = Math.round(60000 / medDt);
       if (bpm >= 55 && bpm <= 200) mBpmEl.textContent = bpm + ' BPM';
     }
   } else if (!live && mBpmEl) {
@@ -3321,8 +3374,15 @@ function drawViz(ts) {
     mLastBeat = 0;
     mBpmEl.textContent = '-- BPM';
   }
-  mPulse = reduced ? 0 : mPulse * 0.89;
-  if (mStage) mStage.style.setProperty('--beat', mPulse.toFixed(3));
+  mPulse = reduced ? 0 : mPulse * 0.87;
+  mGlow = reduced ? 0 : mGlow * 0.93;
+  if (mPulse < 0.004) mPulse = 0;
+  if (mGlow < 0.004) mGlow = 0;
+  if (mStage) {
+    mStage.style.setProperty('--beat', mPulse.toFixed(3));
+    mStage.style.setProperty('--beat-glow', mGlow.toFixed(3));
+  }
+  document.documentElement.style.setProperty('--music-beat', live && !reduced ? mGlow.toFixed(3) : '0');
   mUpdateMeters(live, reduced);
 
   mG.clearRect(0, 0, mVW, mVH);
@@ -3596,6 +3656,7 @@ function stopVizLoop() {
     cancelAnimationFrame(vizRafId);
     vizRafId = 0;
   }
+  document.documentElement.style.setProperty('--music-beat', '0');
 }
 function vizLoop(ts) {
   vizRafId = 0;
