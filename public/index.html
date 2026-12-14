@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=31">
+<link rel="stylesheet" href="./css/app.css?v=33">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -241,7 +241,7 @@
       </div>
       <div class="url-actions">
         <button type="button" class="button secondary" id="mPaste">Paste</button>
-        <button type="button" class="button secondary" id="mInspect"><span data-icon="search"></span><span class="desktop-only" id="mInspectText">Inspect</span></button>
+        <button type="button" class="button secondary" id="mInspect" aria-label="Inspect audio URL" title="Inspect audio URL"><span data-icon="search"></span><span class="desktop-only" id="mInspectText">Inspect</span></button>
         <button class="button primary" type="submit"><span data-icon="play"></span><span>Stream</span></button>
       </div>
     </form>
@@ -433,10 +433,10 @@
       <label class="setting"><span>Audio visualizer<small>Live beat, voice &amp; spectrum canvas in Music</small></span><input class="switch" type="checkbox" id="optViz" checked></label>
     </div>
     <div class="card sec" id="sec-storage"><h3>Storage</h3>
-      <div class="setting setting-stack"><span>Video library folder<small>Your original videos stay here</small></span><input class="text-input" id="libFolder" placeholder="D:\You Tube downladed Videos\Videos" spellcheck="false"></div>
-      <div class="setting setting-stack"><span>Video download folder<small>Downloaded videos save here (shown in Library as “Downloaded”)</small></span><input class="text-input" id="dlFolder" placeholder="D:\You Tube downladed Videos\Videos" spellcheck="false"></div>
-      <div class="setting setting-stack"><span>Music library folder<small>Your original local audio files stay here</small></span><input class="text-input" id="musicFolder" placeholder="D:\You Tube downladed Videos\Audios" spellcheck="false"></div>
-      <div class="setting setting-stack"><span>Audio download folder<small>Audio-only downloads save here (shown in Music as “Downloaded”)</small></span><input class="text-input" id="audioDlFolder" placeholder="D:\You Tube downladed Videos\Audios" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Video library folder<small>Your original videos stay here</small></span><input class="text-input" id="libFolder" placeholder="D:\Videos" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Video download folder<small>Downloaded videos save here (shown in Library as “Downloaded”)</small></span><input class="text-input" id="dlFolder" placeholder="D:\Downloads\MediaHub" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Music library folder<small>Your original local audio files stay here</small></span><input class="text-input" id="musicFolder" placeholder="D:\Audios" spellcheck="false"></div>
+      <div class="setting setting-stack"><span>Audio download folder<small>Audio-only downloads save here (shown in Library as “Downloaded”)</small></span><input class="text-input" id="audioDlFolder" placeholder="D:\Downloads\MediaHub\Audios" spellcheck="false"></div>
       <div class="setting setting-stack"><span class="muted">Paths are checked on the server (absolute, readable, not a symlink).</span><button class="button primary small" id="saveStorage">Save folders</button></div>
     </div>
     <div class="card sec" id="sec-network"><h3>Network &amp; LAN</h3>
@@ -488,6 +488,25 @@
     <button class="button primary" type="submit">Unlock Hub</button>
   </form>
 </dialog>
-<script src="./js/app.js?v=31"></script>
+<dialog id="shortcutsDialog" aria-labelledby="shortcutsTitle">
+  <div class="dialog-body">
+    <div class="dialog-header">
+      <div><span class="eyebrow">KEYBOARD</span><h2 id="shortcutsTitle">Shortcuts</h2></div>
+      <button type="button" class="icon-button" id="shortcutsClose" data-icon="close" aria-label="Close shortcuts" title="Close"></button>
+    </div>
+    <div class="shortcut-grid">
+      <div class="shortcut-row"><span>Play / Pause</span><span class="keys"><kbd>Space</kbd><kbd>K</kbd></span></div>
+      <div class="shortcut-row"><span>Seek ±5s</span><span class="keys"><kbd>←</kbd><kbd>→</kbd></span></div>
+      <div class="shortcut-row"><span>Seek ±10s</span><span class="keys"><kbd>J</kbd><kbd>L</kbd></span></div>
+      <div class="shortcut-row"><span>Volume ±10%</span><span class="keys"><kbd>↑</kbd><kbd>↓</kbd></span></div>
+      <div class="shortcut-row"><span>Mute · Fullscreen · Picture-in-Picture</span><span class="keys"><kbd>M</kbd><kbd>F</kbd><kbd>P</kbd></span></div>
+      <div class="shortcut-row"><span>Music: next / previous track</span><span class="keys"><kbd>N</kbd><kbd>P</kbd></span></div>
+      <div class="shortcut-row"><span>Search library</span><span class="keys"><kbd>/</kbd></span></div>
+      <div class="shortcut-row"><span>This help</span><span class="keys"><kbd>?</kbd></span></div>
+    </div>
+    <p class="shortcut-hint">Shortcuts are ignored while typing in a text field.</p>
+  </div>
+</dialog>
+<script src="./js/app.js?v=33"></script>
 </body>
 </html>

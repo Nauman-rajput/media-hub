@@ -213,7 +213,10 @@ dialog::backdrop{background:rgb(0 0 0/.5);backdrop-filter:blur(4px)}
 :root[data-theme=light] .switch{background:#b4c0d4}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:var(--ease)}
 .switch:checked{background:var(--gold)}.switch:checked::after{transform:translateX(18px)}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--overlay);border:1px solid var(--border);padding:10px 18px;border-radius:99px;box-shadow:var(--shadow2);z-index:50;font-size:var(--t13)}
+.toast-stack{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:grid;gap:8px;justify-items:center;z-index:50;pointer-events:none}
+.toast{background:var(--overlay);border:1px solid var(--border);padding:10px 18px;border-radius:99px;box-shadow:var(--shadow2);font-size:var(--t13);max-width:min(88vw,480px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:toastIn 200ms ease}
+.toast.is-leaving{opacity:0;transform:translateY(8px);transition:opacity 220ms ease,transform 220ms ease}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px)}}
 .pin-box{display:grid;gap:var(--s3);margin-top:var(--s2);padding:var(--s4);border:1px solid var(--border);border-radius:var(--r2);background:var(--panel)}
 .pin-row{display:flex;align-items:center;gap:var(--s2);min-width:0}
 .pin-field{flex:1 1 auto;width:0;min-width:0;padding:8px 12px;font:600 18px var(--mono);letter-spacing:.26em;background:var(--bg);border:1px solid var(--border);border-radius:var(--r2);outline:0;color:var(--gold);text-align:center}
@@ -255,8 +258,8 @@ button.stat-card:hover{transform:translateY(-2px);border-color:var(--gold);box-s
 .tool-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 .tool-card{padding:var(--s4);display:grid;gap:6px;min-width:0;align-content:start}
 .tool-card code{font:11.5px/1.45 var(--mono);color:var(--muted);overflow-wrap:anywhere;word-break:normal;padding:6px 8px;border-radius:var(--r1);background:var(--bg);border:1px solid var(--border-soft)}
-.subnav{position:sticky;top:86px;z-index:8;display:flex;gap:var(--s2);flex-wrap:wrap;padding:8px 10px;margin-bottom:var(--s4);border-radius:var(--r3);background:var(--glass);backdrop-filter:var(--blur);border:1px solid var(--border-soft);box-shadow:var(--shadow1)}
-.sec{padding:var(--s4) var(--s6);margin-bottom:var(--s4);scroll-margin-top:156px}
+.subnav{position:sticky;top:79px;z-index:8;display:flex;gap:var(--s2);flex-wrap:wrap;padding:8px 10px;margin-bottom:var(--s4);border-radius:var(--r3);background:var(--glass);backdrop-filter:var(--blur);border:1px solid var(--border-soft);box-shadow:var(--shadow1)}
+.sec{padding:var(--s4) var(--s6);margin-bottom:var(--s4);scroll-margin-top:150px}
 .sec h3{margin:0 0 var(--s2);font:400 var(--t20) var(--serif)}
 .sec .setting:first-of-type{border-top:0}
 .sec select{min-width:156px;height:38px;cursor:pointer}
@@ -663,7 +666,7 @@ body.splash-active{overflow:hidden}
 #mRepeat[data-repeat=one]::after{content:"1";position:absolute;top:2px;right:2px;min-width:14px;height:14px;padding:0 3px;border-radius:99px;background:var(--gold);color:var(--gold-ink);font:700 9.5px/14px var(--mono);text-align:center;pointer-events:none}
 .music-deck .volume-group{gap:6px}
 .music-deck .volume-group .range{width:92px}
-.music-deck select{height:34px;font-size:12.5px;padding:0 10px;border-radius:var(--r1);cursor:pointer}
+.music-deck select{height:34px;font-size:12.5px;line-height:normal;padding:4px 10px;border-radius:var(--r1);cursor:pointer}
 .music-playlists-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-top:var(--s4)}
 .lib-playlists-bar{margin-top:0;margin-bottom:var(--s3)}
 .lib-audios-section{margin-top:var(--s6)}
@@ -722,6 +725,45 @@ body.splash-active{overflow:hidden}
   .music-deck{padding:10px 12px 14px}
   .music-deck .controls{justify-content:center}
   .music-deck .volume-group .range{display:none}
-  .seg-sm .seg-btn{padding:5px 8px;font-size:11.5px}
+  .seg-sm .seg-btn{padding:7px 11px;min-height:34px;font-size:12px}
   .music-pl-input{width:140px}
 }
+
+/* ===== UI Polish (v33): scrollbars, placeholders, numerals, skeletons, touch targets ===== */
+*{scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
+.timeline .time{font-variant-numeric:tabular-nums}
+.seek-range::-webkit-slider-thumb{transition:transform 120ms ease}
+.seek-wrap:hover .seek-range:not(:disabled)::-webkit-slider-thumb,.seek-range:not(:disabled):active::-webkit-slider-thumb{transform:scale(1.18)}
+.poster{content-visibility:auto;contain-intrinsic-size:auto 240px}
+
+/* library skeleton loading */
+.poster.skeleton{pointer-events:none}
+.skel-thumb{aspect-ratio:16/9;background:var(--panel-raised)}
+.skel-line{height:12px;border-radius:6px;margin:10px 14px 0;background:var(--panel-raised)}
+.skel-line.w60{width:58%;margin-bottom:14px}
+.skel-thumb,.skel-line{position:relative;overflow:hidden}
+.skel-thumb::after,.skel-line::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgb(255 255 255/.07) 50%,transparent 70%);transform:translateX(-100%);animation:skelShimmer 1.4s ease infinite}
+:root[data-theme=light] .skel-thumb::after,:root[data-theme=light] .skel-line::after{background:linear-gradient(100deg,transparent 30%,rgb(15 23 42/.06) 50%,transparent 70%)}
+@keyframes skelShimmer{to{transform:translateX(100%)}}
+
+/* comfortable touch targets on touch devices */
+@media(pointer:coarse){
+  .track-fav,.track-pl-btn{width:34px;height:34px}
+  .chip{padding:8px 16px}
+  .seg-btn{padding:8px 16px}
+  .seg-sm .seg-btn{padding:8px 12px;min-height:38px}
+  .thumb-play{opacity:1;transform:scale(1)}
+}
+
+/* keyboard shortcuts dialog */
+kbd{display:inline-block;min-width:24px;padding:2px 7px;border-radius:6px;border:1px solid var(--border);border-bottom-width:2px;background:var(--panel-raised);font:600 11.5px/1.5 var(--mono);color:var(--ink);text-align:center}
+.shortcut-grid{display:grid;margin-top:var(--s2)}
+.shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);padding:8px 2px;border-top:1px solid var(--border-soft);font-size:var(--t13)}
+.shortcut-row:first-child{border-top:0}
+.shortcut-row .keys{display:inline-flex;gap:4px;flex:none}
+.shortcut-hint{margin:var(--s3) 0 0;color:var(--muted);font-size:var(--t12)}
