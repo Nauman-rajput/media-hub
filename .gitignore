@@ -5,6 +5,7 @@ media-hub.exe
 
 # Runtime config, secrets & personal data
 config.json
+cookies.txt
 audit.log
 download-history.json
 library-history.json

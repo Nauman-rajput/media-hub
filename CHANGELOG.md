@@ -4,6 +4,14 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-29
+
+### Fixed
+- **YouTube Sign-In / Bot-Check Support** — added automatic `cookies.txt` detection (drop `cookies.txt` in the Media Hub folder) plus `ytdlpCookiesFile` / `ytdlpCookiesBrowser` (`YTDLP_COOKIES` / `YTDLP_COOKIES_BROWSER`) support across Bridge streaming, Downloader inspect, and Downloads, with allowlisted browser validation and clear actionable error messages.
+- **Eliminated 15–30s YouTube Request Delays** — skipped redundant HTTP `HEAD`/HTML scraping probes and `--impersonate Chrome` retries on YouTube URLs; collapsed fallback to a single fast `web_embedded,android_vr` attempt when no cookies are configured.
+- **Non-Blocking Disk Scans** — offloaded Library and Music directory scans to `tokio::task::spawn_blocking` so slow HDDs never delay concurrent HTTP/API requests.
+- **Windows `START_MEDIA_HUB.bat` Parser Fix** — replaced the PowerShell `for /f` port check (which tripped `cmd.exe` on parentheses/pipes) with a fast, pure-`cmd` `findstr` parser and normalized `.bat` files to CRLF.
+
 ## [2.0.0] - 2026-12-28
 
 ### Changed

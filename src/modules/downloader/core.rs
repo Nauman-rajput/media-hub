@@ -1,8 +1,8 @@
 use crate::core::config::{atomic_replace, resolve_relative, write_private_file, Config};
 use crate::core::http::{canonicalize_clean, ext_with_dot, is_strictly_inside, relative_posix};
 use crate::core::net::assert_safe_url;
-use crate::core::tool_manager::{configure_hidden_command, find_on_path, resolve_js_runtime};
-use crate::modules::bridge::remote_stream::is_youtube_url;
+use crate::core::tool_manager::{configure_hidden_command, find_on_path, resolve_js_runtime, resolve_ytdlp_cookie_args};
+use crate::modules::bridge::remote_stream::{format_youtube_auth_error, is_youtube_url};
 use once_cell::sync::Lazy;
 use rand::Rng;
 use regex::Regex;
@@ -1006,12 +1006,15 @@ impl DownloadManager {
         let parsed = assert_safe_download_url(raw_url).await?;
         let cfg = (self.get_config)();
         let tools = resolve_tools(&cfg, &self.base_dir);
+        let cookie_args = resolve_ytdlp_cookie_args(&cfg, &self.base_dir);
         let url_str = parsed.to_string();
 
         let mut base_args: Vec<String> = vec![
             "--ignore-config".into(),
             "--dump-single-json".into(),
             "--no-warnings".into(),
+            "--no-update".into(),
+            "--socket-timeout".into(), "12".into(),
             "--skip-download".into(),
             if allow_playlist { "--flat-playlist".into() } else { "--no-playlist".into() },
         ];
@@ -1019,6 +1022,7 @@ impl DownloadManager {
             base_args.push("--js-runtimes".into());
             base_args.push(js.clone());
         }
+        base_args.extend(cookie_args.iter().cloned());
 
         let run_once = |extra: &[&str]| {
             let ytdlp = tools.ytdlp.clone();
@@ -1056,12 +1060,12 @@ impl DownloadManager {
             Ok(v) => Ok(v),
             Err(first_err) => {
                 if is_youtube_url(&url_str) {
-                    if let Ok(v) = run_once(&["--impersonate", "Chrome"]).await {
-                        return Ok(v);
+                    if cookie_args.is_empty() {
+                        if let Ok(v) = run_once(&["--extractor-args", "youtube:player_client=web_embedded,android_vr"]).await {
+                            return Ok(v);
+                        }
                     }
-                    if let Ok(v) = run_once(&["--extractor-args", "youtube:player_client=web_embedded"]).await {
-                        return Ok(v);
-                    }
+                    return Err(format_youtube_auth_error(&first_err));
                 }
                 Err(first_err)
             }
@@ -1202,6 +1206,7 @@ impl DownloadManager {
         };
         let cfg = (self.get_config)();
         let tools = resolve_tools(&cfg, &self.base_dir);
+        let cookie_args = resolve_ytdlp_cookie_args(&cfg, &self.base_dir);
         let root = self.get_download_root(&job_snap.mode);
         let thumb_root = self.get_thumbnail_root();
 
@@ -1245,7 +1250,10 @@ impl DownloadManager {
                 Some(j) if j.status != "cancelled" => j,
                 _ => break,
             };
-            let args = build_ytdlp_args(&current_job, &target_dir, &tools, Some(&thumb_dir), &extra_args);
+            let mut extra_owned: Vec<String> = cookie_args.clone();
+            extra_owned.extend(extra_args.iter().map(|s| (*s).to_string()));
+            let extra_refs: Vec<&str> = extra_owned.iter().map(String::as_str).collect();
+            let args = build_ytdlp_args(&current_job, &target_dir, &tools, Some(&thumb_dir), &extra_refs);
             let mut cmd = Command::new(&tools.ytdlp);
             cmd.args(&args)
                 .env("PYTHONUTF8", "1")
@@ -1420,20 +1428,20 @@ impl DownloadManager {
                 break;
             }
 
-            if code != 0 && attempt == 0 && is_youtube_url(&current_job.url) && YT_BOT_RE.is_match(&last_line_error) {
+            if code != 0 && attempt == 0 && cookie_args.is_empty() && is_youtube_url(&current_job.url) && YT_BOT_RE.is_match(&last_line_error) {
                 if let Some(snap) = {
                     let mut jobs = self.jobs.lock().unwrap();
                     jobs.get_mut(&job_id).map(|j| {
                         j.status = "fetching".to_string();
                         j.phase = "Retrying YouTube (web_embedded)…".to_string();
                         j.error.clear();
-                        j.append_log("YouTube bot check detected — retrying with web_embedded client…");
+                        j.append_log("YouTube bot check detected — retrying with web_embedded,android_vr client…");
                         j.clone()
                     })
                 } {
                     self.emit(DownloadEvent::Job(snap));
                 }
-                extra_args = vec!["--extractor-args", "youtube:player_client=web_embedded"];
+                extra_args = vec!["--extractor-args", "youtube:player_client=web_embedded,android_vr"];
                 continue;
             }
 
@@ -1462,7 +1470,11 @@ impl DownloadManager {
                         job.status = "failed".to_string();
                         job.phase = "Failed".to_string();
                         job.error = if !last_line_error.is_empty() {
-                            last_line_error.clone()
+                            if is_youtube_url(&job.url) {
+                                format_youtube_auth_error(&last_line_error)
+                            } else {
+                                last_line_error.clone()
+                            }
                         } else {
                             format!("yt-dlp exited with code {}.", code)
                         };

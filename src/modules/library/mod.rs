@@ -256,172 +256,175 @@ impl LibraryModule {
         let info_map = self.info_cache.lock().unwrap().clone();
         let include_subfolders = cfg.include_subfolders;
 
-        let mut seen_real: HashSet<String> = HashSet::new();
-        let mut items: Vec<VideoItem> = Vec::new();
-        let mut new_index: HashMap<String, VideoRecord> = HashMap::new();
+        let (items, new_index) = tokio::task::spawn_blocking(move || {
+            let mut seen_real: HashSet<String> = HashSet::new();
+            let mut items: Vec<VideoItem> = Vec::new();
+            let mut new_index: HashMap<String, VideoRecord> = HashMap::new();
 
-        #[allow(clippy::too_many_arguments)]
-        fn walk_dir(
-            dir: &Path,
-            root_dir: &Path,
-            real_root: &Path,
-            source_tag: &str,
-            include_subfolders: bool,
-            seen_real: &mut HashSet<String>,
-            items: &mut Vec<VideoItem>,
-            id_index: &mut HashMap<String, VideoRecord>,
-            hist_map: &HashMap<String, VideoHistoryEntry>,
-            fav_set: &HashSet<String>,
-            info_map: &HashMap<String, ProbedInfo>,
-        ) {
-            let Ok(entries) = fs::read_dir(dir) else {
-                return;
-            };
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') {
-                    continue;
+            #[allow(clippy::too_many_arguments)]
+            fn walk_dir(
+                dir: &Path,
+                root_dir: &Path,
+                real_root: &Path,
+                source_tag: &str,
+                include_subfolders: bool,
+                seen_real: &mut HashSet<String>,
+                items: &mut Vec<VideoItem>,
+                id_index: &mut HashMap<String, VideoRecord>,
+                hist_map: &HashMap<String, VideoHistoryEntry>,
+                fav_set: &HashSet<String>,
+                info_map: &HashMap<String, ProbedInfo>,
+            ) {
+                let Ok(entries) = fs::read_dir(dir) else {
+                    return;
+                };
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if name.starts_with('.') {
+                        continue;
+                    }
+                    let full = entry.path();
+                    let Ok(ft) = entry.file_type() else { continue };
+                    if ft.is_dir() {
+                        if include_subfolders {
+                            walk_dir(
+                                &full,
+                                root_dir,
+                                real_root,
+                                source_tag,
+                                include_subfolders,
+                                seen_real,
+                                items,
+                                id_index,
+                                hist_map,
+                                fav_set,
+                                info_map,
+                            );
+                        }
+                    } else if ft.is_file() && VIDEO_EXT_RE.is_match(&name) {
+                        let Some(real) = LibraryModule::safe_realpath_inside(root_dir, &full) else {
+                            continue;
+                        };
+                        let real_key = if cfg!(windows) {
+                            real.to_string_lossy().to_ascii_lowercase()
+                        } else {
+                            real.to_string_lossy().to_string()
+                        };
+                        if !seen_real.insert(real_key) {
+                            continue;
+                        }
+                        let Ok(st) = fs::metadata(&real) else { continue };
+                        let Some(rel) = relative_posix(real_root, &real) else { continue };
+                        let mut hasher = Sha1::new();
+                        hasher.update(format!("{}:{}", source_tag, rel).as_bytes());
+                        let id = hex::encode(hasher.finalize())[..16].to_string();
+                        let title = Path::new(&name)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or(&name)
+                            .to_string();
+                        id_index.insert(
+                            id.clone(),
+                            VideoRecord {
+                                full_path: real,
+                                rel_path: rel,
+                                root_dir: root_dir.to_path_buf(),
+                                title: title.clone(),
+                            },
+                        );
+                        let hist = hist_map.get(&id);
+                        let cached_info = info_map.get(&id);
+                        let known_dur = cached_info
+                            .map(|i| i.duration)
+                            .filter(|&d| d > 0.0)
+                            .or_else(|| hist.map(|h| h.duration).filter(|&d| d > 0.0))
+                            .unwrap_or(0.0);
+                        let progress = if let (Some(h), true) = (hist, known_dur > 0.0) {
+                            (h.time / known_dur).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let mtime_ms = st
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs_f64() * 1000.0)
+                            .unwrap_or(0.0);
+                        let hue = u32::from_str_radix(&id[..4], 16).unwrap_or(0) % 360;
+                        let ext = Path::new(&name)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .unwrap_or("")
+                            .to_ascii_uppercase();
+                        let is_fav = fav_set.contains(&id);
+                        items.push(VideoItem {
+                            media_url: format!("/api/lib/media/{}", id),
+                            stream_url: format!("/api/lib/stream/{}", id),
+                            abr_url: format!("/api/lib/abr/{}/segment", id),
+                            info_url: format!("/api/lib/info/{}", id),
+                            thumbnail_url: format!("/api/lib/thumbnail/{}", id),
+                            id,
+                            title,
+                            filename: name,
+                            ext,
+                            size: format_size(st.len()),
+                            size_bytes: st.len(),
+                            duration: known_dur,
+                            width: cached_info.map(|i| i.width).unwrap_or(0),
+                            height: cached_info.map(|i| i.height).unwrap_or(0),
+                            progress,
+                            favorite: is_fav,
+                            source: source_tag.to_string(),
+                            mtime_ms,
+                            hue,
+                        });
+                    }
                 }
-                let full = entry.path();
-                let Ok(ft) = entry.file_type() else { continue };
-                if ft.is_dir() {
-                    if include_subfolders {
+            }
+
+            let walk_root = |root: &Path,
+                             tag: &str,
+                             seen_real: &mut HashSet<String>,
+                             items: &mut Vec<VideoItem>,
+                             new_index: &mut HashMap<String, VideoRecord>| {
+                if let Ok(real_root) = canonicalize_clean(root) {
+                    if real_root.is_dir() {
                         walk_dir(
-                            &full,
-                            root_dir,
-                            real_root,
-                            source_tag,
+                            &real_root,
+                            root,
+                            &real_root,
+                            tag,
                             include_subfolders,
                             seen_real,
                             items,
-                            id_index,
-                            hist_map,
-                            fav_set,
-                            info_map,
+                            new_index,
+                            &hist_map,
+                            &fav_set,
+                            &info_map,
                         );
                     }
-                } else if ft.is_file() && VIDEO_EXT_RE.is_match(&name) {
-                    let Some(real) = LibraryModule::safe_realpath_inside(root_dir, &full) else {
-                        continue;
-                    };
-                    let real_key = if cfg!(windows) {
-                        real.to_string_lossy().to_ascii_lowercase()
-                    } else {
-                        real.to_string_lossy().to_string()
-                    };
-                    if !seen_real.insert(real_key) {
-                        continue;
-                    }
-                    let Ok(st) = fs::metadata(&real) else { continue };
-                    let Some(rel) = relative_posix(real_root, &real) else { continue };
-                    let mut hasher = Sha1::new();
-                    hasher.update(format!("{}:{}", source_tag, rel).as_bytes());
-                    let id = hex::encode(hasher.finalize())[..16].to_string();
-                    let title = Path::new(&name)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or(&name)
-                        .to_string();
-                    id_index.insert(
-                        id.clone(),
-                        VideoRecord {
-                            full_path: real,
-                            rel_path: rel,
-                            root_dir: root_dir.to_path_buf(),
-                            title: title.clone(),
-                        },
-                    );
-                    let hist = hist_map.get(&id);
-                    let cached_info = info_map.get(&id);
-                    let known_dur = cached_info
-                        .map(|i| i.duration)
-                        .filter(|&d| d > 0.0)
-                        .or_else(|| hist.map(|h| h.duration).filter(|&d| d > 0.0))
-                        .unwrap_or(0.0);
-                    let progress = if let (Some(h), true) = (hist, known_dur > 0.0) {
-                        (h.time / known_dur).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    };
-                    let mtime_ms = st
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs_f64() * 1000.0)
-                        .unwrap_or(0.0);
-                    let hue = u32::from_str_radix(&id[..4], 16).unwrap_or(0) % 360;
-                    let ext = Path::new(&name)
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .unwrap_or("")
-                        .to_ascii_uppercase();
-                    items.push(VideoItem {
-                        media_url: format!("/api/lib/media/{}", id),
-                        stream_url: format!("/api/lib/stream/{}", id),
-                        abr_url: format!("/api/lib/abr/{}/segment", id),
-                        info_url: format!("/api/lib/info/{}", id),
-                        thumbnail_url: format!("/api/lib/thumbnail/{}", id),
-                        id,
-                        title,
-                        filename: name,
-                        ext,
-                        size: format_size(st.len()),
-                        size_bytes: st.len(),
-                        duration: known_dur,
-                        width: cached_info.map(|i| i.width).unwrap_or(0),
-                        height: cached_info.map(|i| i.height).unwrap_or(0),
-                        progress,
-                        favorite: fav_set.contains(&items.len().to_string()), // overwritten below
-                        source: source_tag.to_string(),
-                        mtime_ms,
-                        hue,
-                    });
-                    if let Some(last) = items.last_mut() {
-                        last.favorite = fav_set.contains(&last.id);
-                    }
                 }
+            };
+
+            let same_folder = lib_root
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&dl_root.to_string_lossy());
+            if same_folder {
+                walk_root(&lib_root, "local", &mut seen_real, &mut items, &mut new_index);
+            } else {
+                walk_root(&dl_root, "downloaded", &mut seen_real, &mut items, &mut new_index);
+                walk_root(&lib_root, "local", &mut seen_real, &mut items, &mut new_index);
             }
-        }
 
-        let walk_root = |root: &Path,
-                         tag: &str,
-                         seen_real: &mut HashSet<String>,
-                         items: &mut Vec<VideoItem>,
-                         new_index: &mut HashMap<String, VideoRecord>| {
-            if let Ok(real_root) = canonicalize_clean(root) {
-                if real_root.is_dir() {
-                    walk_dir(
-                        &real_root,
-                        root,
-                        &real_root,
-                        tag,
-                        include_subfolders,
-                        seen_real,
-                        items,
-                        new_index,
-                        &hist_map,
-                        &fav_set,
-                        &info_map,
-                    );
-                }
-            }
-        };
-
-        let same_folder = lib_root
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&dl_root.to_string_lossy());
-        if same_folder {
-            walk_root(&lib_root, "local", &mut seen_real, &mut items, &mut new_index);
-        } else {
-            walk_root(&dl_root, "downloaded", &mut seen_real, &mut items, &mut new_index);
-            walk_root(&lib_root, "local", &mut seen_real, &mut items, &mut new_index);
-        }
-
-        items.sort_by(|a, b| {
-            b.mtime_ms
-                .partial_cmp(&a.mtime_ms)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+            items.sort_by(|a, b| {
+                b.mtime_ms
+                    .partial_cmp(&a.mtime_ms)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            (items, new_index)
+        })
+        .await
+        .unwrap_or_else(|_| (Vec::new(), HashMap::new()));
 
         let mut sc = self.scan_cache.lock().await;
         sc.id_index = new_index;

@@ -48,7 +48,7 @@ if not exist "%~dp0config.json" (
 
 set "PORT_VAL=%PORT%"
 if "%PORT_VAL%"=="" (
-  for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { (Get-Content '.\config.json' -Raw | ConvertFrom-Json).port } catch { 8080 }" 2^>nul`) do set "PORT_VAL=%%P"
+  for /f "tokens=2 delims=:, " %%P in ('findstr /I "\"port\"" "%~dp0config.json" 2^>nul') do set "PORT_VAL=%%P"
 )
 if "%PORT_VAL%"=="" set "PORT_VAL=8080"
 

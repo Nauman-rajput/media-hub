@@ -86,6 +86,39 @@ pub fn resolve_js_runtime(cfg: &Config, base_dir: &Path) -> Option<String> {
     None
 }
 
+const ALLOWED_COOKIE_BROWSERS: &[&str] = &[
+    "firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium", "safari", "whale",
+];
+
+pub fn resolve_ytdlp_cookie_args(cfg: &Config, base_dir: &Path) -> Vec<String> {
+    // 1. Explicit cookies file in config.json / YTDLP_COOKIES
+    let explicit = cfg.ytdlp_cookies_file.trim();
+    if !explicit.is_empty() {
+        let p = resolve_relative(base_dir, explicit);
+        if fs::metadata(&p).map(|m| m.is_file() && m.len() > 0).unwrap_or(false) {
+            return vec!["--cookies".into(), p.to_string_lossy().to_string()];
+        }
+    }
+    // 2. Auto-detect cookies.txt placed inside media-hub folder
+    let auto_cookies = base_dir.join("cookies.txt");
+    if fs::metadata(&auto_cookies).map(|m| m.is_file() && m.len() > 0).unwrap_or(false) {
+        return vec!["--cookies".into(), auto_cookies.to_string_lossy().to_string()];
+    }
+    // 3. Optional browser cookies (e.g. "firefox", "chrome", "edge", "brave")
+    let browser = cfg.ytdlp_cookies_browser.trim().to_ascii_lowercase();
+    if !browser.is_empty() {
+        let base_browser = browser.split(':').next().unwrap_or("");
+        if ALLOWED_COOKIE_BROWSERS.contains(&base_browser)
+            && browser
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'-' | b'_' | b'.'))
+        {
+            return vec!["--cookies-from-browser".into(), browser];
+        }
+    }
+    Vec::new()
+}
+
 async fn read_version(bin_path: Option<&str>, args: &[&str]) -> String {
     let Some(bin) = bin_path else {
         return String::new();

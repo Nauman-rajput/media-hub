@@ -583,32 +583,59 @@ pub fn is_youtube_url(raw_url: &str) -> bool {
         || host.ends_with(".youtube-nocookie.com")
 }
 
-async fn exec_ytdlp_once(ytdlp_bin: &str, js_runtime: Option<&str>, url: &str, extra_args: &[&str]) -> Result<Value, String> {
+pub fn is_youtube_bot_error(msg: &str) -> bool {
+    let low = msg.to_ascii_lowercase();
+    low.contains("sign in to confirm")
+        || low.contains("not a bot")
+        || low.contains("login_required")
+        || low.contains("use --cookies")
+}
+
+pub fn format_youtube_auth_error(raw: &str) -> String {
+    if is_youtube_bot_error(raw) {
+        "YouTube requires sign-in on this network. Place a cookies.txt file in the Media Hub folder or set \"ytdlpCookiesBrowser\": \"firefox\" in config.json.".to_string()
+    } else {
+        raw.to_string()
+    }
+}
+
+async fn exec_ytdlp_once(
+    ytdlp_bin: &str,
+    js_runtime: Option<&str>,
+    cookie_args: &[String],
+    url: &str,
+    extra_args: &[&str],
+) -> Result<Value, String> {
     let mut args: Vec<String> = vec![
+        "--ignore-config".into(),
         "--no-playlist".into(),
         "--playlist-items".into(), "1".into(),
         "--dump-single-json".into(),
         "--no-warnings".into(),
         "--no-update".into(),
-        "--socket-timeout".into(), "15".into(),
+        "--socket-timeout".into(), "12".into(),
     ];
     if let Some(js) = js_runtime {
         args.push("--js-runtimes".into());
         args.push(js.to_string());
     }
+    args.extend(cookie_args.iter().cloned());
     for a in extra_args {
         args.push((*a).to_string());
     }
+    args.push("--".into());
     args.push(url.to_string());
 
     let mut cmd = Command::new(ytdlp_bin);
     cmd.args(&args)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     configure_hidden_command(&mut cmd);
 
-    let output = tokio::time::timeout(Duration::from_secs(35), cmd.output())
+    let output = tokio::time::timeout(Duration::from_secs(30), cmd.output())
         .await
         .map_err(|_| "yt-dlp timed out.".to_string())?
         .map_err(|e| format!("Failed to run yt-dlp: {}", e))?;
@@ -630,28 +657,38 @@ async fn exec_ytdlp_once(ytdlp_bin: &str, js_runtime: Option<&str>, url: &str, e
     Ok(data)
 }
 
-async fn run_ytdlp_json(ytdlp_bin: &str, js_runtime: Option<&str>, url: &str, referer: Option<&str>) -> Result<Value, String> {
+async fn run_ytdlp_json(
+    ytdlp_bin: &str,
+    js_runtime: Option<&str>,
+    cookie_args: &[String],
+    url: &str,
+    referer: Option<&str>,
+) -> Result<Value, String> {
     let mut base: Vec<&str> = Vec::new();
     if let Some(r) = referer {
         base.push("--referer");
         base.push(r);
     }
-    match exec_ytdlp_once(ytdlp_bin, js_runtime, url, &base).await {
+    match exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &base).await {
         Ok(v) => Ok(v),
         Err(first_err) => {
-            let mut imp = base.clone();
+            if is_youtube_url(url) {
+                // Skip slow --impersonate retry on YouTube; try ONE fast player_client fallback when no cookies are set
+                if cookie_args.is_empty() {
+                    let mut yt = base;
+                    yt.push("--extractor-args");
+                    yt.push("youtube:player_client=web_embedded,android_vr");
+                    if let Ok(v) = exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &yt).await {
+                        return Ok(v);
+                    }
+                }
+                return Err(format_youtube_auth_error(&first_err));
+            }
+            let mut imp = base;
             imp.push("--impersonate");
             imp.push("Chrome");
-            if let Ok(v) = exec_ytdlp_once(ytdlp_bin, js_runtime, url, &imp).await {
+            if let Ok(v) = exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &imp).await {
                 return Ok(v);
-            }
-            if is_youtube_url(url) {
-                let mut yt = base;
-                yt.push("--extractor-args");
-                yt.push("youtube:player_client=web_embedded");
-                if let Ok(v) = exec_ytdlp_once(ytdlp_bin, js_runtime, url, &yt).await {
-                    return Ok(v);
-                }
             }
             Err(first_err)
         }
@@ -832,31 +869,45 @@ pub fn resolve_remote_media<'a>(
     raw_url: &'a str,
     ytdlp_bin: Option<&'a str>,
     js_runtime: Option<&'a str>,
+    cookie_args: &'a [String],
     headers: HashMap<String, String>,
     depth: u8,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<ResolvedRemote, String>> + Send + 'a>> {
     Box::pin(async move {
         let validated = assert_safe_url(raw_url).await?;
         let normalized_url = validated.parsed.to_string();
+        let is_yt = is_youtube_url(&normalized_url);
 
-        let probed = probe_direct_or_playlist(&normalized_url, &headers).await;
-        let html_url = match probed {
-            ProbeResult::Media(m) => return Ok(m),
-            ProbeResult::Html(u) => Some(u),
-            ProbeResult::None => None,
+        // Skip redundant HTTP HEAD/GET direct-media probe for YouTube URLs (saves 2-5s per request)
+        let html_url = if is_yt {
+            Some(normalized_url.clone())
+        } else {
+            match probe_direct_or_playlist(&normalized_url, &headers).await {
+                ProbeResult::Media(m) => return Ok(m),
+                ProbeResult::Html(u) => Some(u),
+                ProbeResult::None => None,
+            }
         };
 
         let mut yt_error: Option<String> = None;
         if let Some(bin) = ytdlp_bin {
             let referer = headers.get("Referer").or_else(|| headers.get("referer")).map(String::as_str);
-            match run_ytdlp_json(bin, js_runtime, &normalized_url, referer).await {
+            match run_ytdlp_json(bin, js_runtime, cookie_args, &normalized_url, referer).await {
                 Ok(info) => {
                     if let Some(entry) = build_extractor_entry(&info, &normalized_url, html_url.as_deref().unwrap_or(&normalized_url)) {
                         return Ok(entry);
                     }
                 }
-                Err(e) => yt_error = Some(e),
+                Err(e) => {
+                    // Never waste 15-20s scraping YouTube HTML when yt-dlp already reported an error
+                    if is_yt {
+                        return Err(e);
+                    }
+                    yt_error = Some(e);
+                }
             }
+        } else if is_yt {
+            return Err("yt-dlp is required to stream YouTube links.".to_string());
         }
 
         // Fallback: inspect HTML for <video>, <source>, og:video, JSON-LD, script URLs, or embed <iframe>.
@@ -898,7 +949,7 @@ pub fn resolve_remote_media<'a>(
                             return Ok(found);
                         }
                         ProbeResult::Html(_) if depth < 1 => {
-                            if let Ok(mut nested) = resolve_remote_media(&cand.url, ytdlp_bin, js_runtime, sub_h, depth + 1).await {
+                            if let Ok(mut nested) = resolve_remote_media(&cand.url, ytdlp_bin, js_runtime, cookie_args, sub_h, depth + 1).await {
                                 if !page_title.is_empty() && (nested.mode != "extractor" || nested.title.is_empty() || nested.title == nested.host) {
                                     nested.title = page_title;
                                 }
@@ -907,7 +958,7 @@ pub fn resolve_remote_media<'a>(
                             }
                         }
                         _ if depth < 1 && cand.kind == "embed" => {
-                            if let Ok(mut nested) = resolve_remote_media(&cand.url, ytdlp_bin, js_runtime, sub_h, depth + 1).await {
+                            if let Ok(mut nested) = resolve_remote_media(&cand.url, ytdlp_bin, js_runtime, cookie_args, sub_h, depth + 1).await {
                                 if !page_title.is_empty() && (nested.mode != "extractor" || nested.title.is_empty() || nested.title == nested.host) {
                                     nested.title = page_title;
                                 }

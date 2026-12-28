@@ -14,5 +14,7 @@
   "maxStreams": 4,
   "maxTotalJobs": 6,
   "defaultContainer": "mkv",
-  "defaultQuality": "best"
+  "defaultQuality": "best",
+  "ytdlpCookiesFile": "",
+  "ytdlpCookiesBrowser": ""
 }

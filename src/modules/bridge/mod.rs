@@ -8,7 +8,7 @@ use crate::core::http::{json_error, json_response, parse_json_body_bytes};
 use crate::core::jobs::{JobLimiter, JobLimits};
 use crate::core::net::{assert_safe_url, open_pinned_http};
 use crate::core::security::{AccessContext, RateLimiter};
-use crate::core::tool_manager::{configure_hidden_command, resolve_js_runtime, ToolManager};
+use crate::core::tool_manager::{configure_hidden_command, resolve_js_runtime, resolve_ytdlp_cookie_args, ToolManager};
 use axum::body::Body;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -422,10 +422,12 @@ impl BridgeModule {
 
             let tools = self.tool_manager.get_paths(cfg);
             let js_rt = resolve_js_runtime(cfg, &self.base_dir);
+            let cookie_args = resolve_ytdlp_cookie_args(cfg, &self.base_dir);
             let resolved = match resolve_remote_media(
                 &raw_url,
                 tools.ytdlp.as_deref(),
                 js_rt.as_deref(),
+                &cookie_args,
                 HashMap::new(),
                 0,
             )

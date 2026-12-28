@@ -145,30 +145,33 @@ impl MusicModule {
         }
 
         let include_subfolders = cfg.include_subfolders;
-        let mut raw = Vec::new();
-        let mut seen_ids = HashSet::new();
-
         let music_dir = self.resolve_folder(&cfg.music_folder);
         let audio_dl_dir = self.resolve_folder(&cfg.audio_download_folder);
         let dl_dir = self.resolve_folder(&cfg.download_folder);
 
-        let mut add_from = |folder: Option<&PathBuf>, source: &str| {
-            if let Some(f) = folder {
-                for item in scan_music_root(f, source, include_subfolders) {
-                    if seen_ids.insert(item.id.clone()) {
-                        raw.push(item);
+        let raw = tokio::task::spawn_blocking(move || {
+            let mut raw = Vec::new();
+            let mut seen_ids = HashSet::new();
+            let mut add_from = |folder: Option<&PathBuf>, source: &str| {
+                if let Some(f) = folder {
+                    for item in scan_music_root(f, source, include_subfolders) {
+                        if seen_ids.insert(item.id.clone()) {
+                            raw.push(item);
+                        }
                     }
                 }
+            };
+            add_from(music_dir.as_ref(), "local");
+            if audio_dl_dir.is_some() && audio_dl_dir != music_dir {
+                add_from(audio_dl_dir.as_ref(), "downloaded");
             }
-        };
-
-        add_from(music_dir.as_ref(), "local");
-        if audio_dl_dir.is_some() && audio_dl_dir != music_dir {
-            add_from(audio_dl_dir.as_ref(), "downloaded");
-        }
-        if dl_dir.is_some() && dl_dir != music_dir && dl_dir != audio_dl_dir {
-            add_from(dl_dir.as_ref(), "downloaded");
-        }
+            if dl_dir.is_some() && dl_dir != music_dir && dl_dir != audio_dl_dir {
+                add_from(dl_dir.as_ref(), "downloaded");
+            }
+            raw
+        })
+        .await
+        .unwrap_or_default();
 
         let prober = self.prober.clone();
         let cfg_clone = cfg.clone();

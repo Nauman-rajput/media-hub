@@ -608,3 +608,31 @@ async fn music_scanner_api_and_recent_streams_persistence() {
     state2.close().await;
     h2.abort();
 }
+
+#[test]
+fn ytdlp_cookie_resolution_supports_auto_file_and_allowlisted_browser() {
+    use media_hub::core::tool_manager::resolve_ytdlp_cookie_args;
+
+    let tmp = TempDir::new().unwrap();
+    let mut cfg = Config::default();
+    assert!(resolve_ytdlp_cookie_args(&cfg, tmp.path()).is_empty());
+
+    // Rejects invalid/injection browser values
+    cfg.ytdlp_cookies_browser = "firefox; rm -rf /".into();
+    assert!(resolve_ytdlp_cookie_args(&cfg, tmp.path()).is_empty());
+
+    // Accepts allowlisted browser
+    cfg.ytdlp_cookies_browser = "firefox".into();
+    assert_eq!(
+        resolve_ytdlp_cookie_args(&cfg, tmp.path()),
+        vec!["--cookies-from-browser", "firefox"]
+    );
+
+    // Auto-detected cookies.txt in base_dir takes priority
+    let auto_cookie = tmp.path().join("cookies.txt");
+    fs::write(&auto_cookie, "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tA\tB\n").unwrap();
+    let args = resolve_ytdlp_cookie_args(&cfg, tmp.path());
+    assert_eq!(args.len(), 2);
+    assert_eq!(args[0], "--cookies");
+    assert!(args[1].ends_with("cookies.txt"));
+}

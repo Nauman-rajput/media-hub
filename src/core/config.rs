@@ -46,6 +46,10 @@ pub struct Config {
     pub default_quality: String,
     #[serde(default = "default_true")]
     pub log_requests: bool,
+    #[serde(default)]
+    pub ytdlp_cookies_file: String,
+    #[serde(default)]
+    pub ytdlp_cookies_browser: String,
 }
 
 fn default_mode() -> String { "local".to_string() }
@@ -88,6 +92,8 @@ impl Default for Config {
             default_container: default_container(),
             default_quality: default_quality(),
             log_requests: true,
+            ytdlp_cookies_file: String::new(),
+            ytdlp_cookies_browser: String::new(),
         }
     }
 }
@@ -282,6 +288,12 @@ pub fn load_config(base_dir: &Path) -> Config {
     }
     if let Ok(v) = std::env::var("TOOLS_FOLDER") {
         if !v.is_empty() { cfg.tools_folder = v; }
+    }
+    if let Ok(v) = std::env::var("YTDLP_COOKIES") {
+        if !v.is_empty() { cfg.ytdlp_cookies_file = v; }
+    }
+    if let Ok(v) = std::env::var("YTDLP_COOKIES_BROWSER") {
+        if !v.is_empty() { cfg.ytdlp_cookies_browser = v; }
     }
 
     cfg.library_folder = adapt_folder_for_platform(&cfg.library_folder, base_dir, "../Videos");
