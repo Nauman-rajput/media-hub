@@ -4,6 +4,11 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] - 2026-12-29
+
+### Added
+- **Self-Contained Tool Installer & Updater in Setup (`SETUP_MEDIA_HUB.bat`, `setup_media_hub.sh`)** — first-time setup and `--update` mode now automatically download and update the latest official **yt-dlp**, **FFmpeg + FFprobe**, and **Deno** (JS runtime for YouTube extraction) directly into the portable `./ffmpeg/` folder with live progress bars, zero WinGet/Python dependency, and priority over outdated system-`PATH` binaries.
+
 ## [2.0.2] - 2026-12-29
 
 ### Fixed

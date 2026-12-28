@@ -1,6 +1,6 @@
 [package]
 name = "media-hub"
-version = "2.0.2"
+version = "2.0.3"
 edition = "2021"
 description = "Self-hosted local & LAN media platform with MSE Adaptive Bitrate streaming, yt-dlp downloader, Frame library, disposable LAN PIN, powered by Rust."
 license = "MIT"
