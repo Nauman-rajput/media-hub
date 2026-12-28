@@ -14,6 +14,7 @@ use axum::body::Body;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use core::{DownloadEvent, DownloadJob, DownloadManager};
+use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::json;
 use std::collections::HashMap;
@@ -190,9 +191,9 @@ impl DownloaderModule {
             ));
         }
 
-        let act_re = Regex::new(r"^/api/dl/jobs/([^/]+)/(cancel|retry)$").unwrap();
-        if *method == Method::POST && act_re.is_match(pathname) {
-            let caps = act_re.captures(pathname).unwrap();
+        static ACT_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/dl/jobs/([^/]+)/(cancel|retry)$").unwrap());
+        if *method == Method::POST && ACT_RE.is_match(pathname) {
+            let caps = ACT_RE.captures(pathname).unwrap();
             let id = &caps[1];
             let act = &caps[2];
             let job = if act == "cancel" {
@@ -204,9 +205,9 @@ impl DownloaderModule {
             return Some(json_response(StatusCode::OK, &json!({ "job": job })));
         }
 
-        let del_re = Regex::new(r"^/api/dl/jobs/([^/]+)$").unwrap();
-        if *method == Method::DELETE && del_re.is_match(pathname) {
-            let id = &del_re.captures(pathname).unwrap()[1];
+        static DEL_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/dl/jobs/([^/]+)$").unwrap());
+        if *method == Method::DELETE && DEL_RE.is_match(pathname) {
+            let id = &DEL_RE.captures(pathname).unwrap()[1];
             self.manager.remove_job(id);
             self.sync_active_count();
             return Some(json_response(StatusCode::OK, &json!({ "ok": true })));

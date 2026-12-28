@@ -224,6 +224,27 @@ pub async fn open_pinned_http(
     max_redirects: usize,
     timeout_ms: u64,
 ) -> Result<PinnedHttpResponse, String> {
+    open_pinned_http_inner(raw_url, method, extra_headers, max_redirects, timeout_ms, false).await
+}
+
+pub async fn open_pinned_http_stream(
+    raw_url: &str,
+    method: reqwest::Method,
+    extra_headers: &[(String, String)],
+    max_redirects: usize,
+    connect_timeout_ms: u64,
+) -> Result<PinnedHttpResponse, String> {
+    open_pinned_http_inner(raw_url, method, extra_headers, max_redirects, connect_timeout_ms, true).await
+}
+
+async fn open_pinned_http_inner(
+    raw_url: &str,
+    method: reqwest::Method,
+    extra_headers: &[(String, String)],
+    max_redirects: usize,
+    timeout_ms: u64,
+    streaming: bool,
+) -> Result<PinnedHttpResponse, String> {
     let mut current_url = raw_url.to_string();
 
     for hop in 0..=max_redirects {
@@ -234,8 +255,14 @@ pub async fn open_pinned_http(
 
         let mut builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_millis(timeout_ms))
-            .timeout(Duration::from_millis(timeout_ms.max(15_000)));
+            .connect_timeout(Duration::from_millis(timeout_ms));
+
+        builder = if streaming {
+            // Do NOT set a total .timeout() on media streams, or playback aborts mid-track.
+            builder.read_timeout(Duration::from_secs(30))
+        } else {
+            builder.timeout(Duration::from_millis(timeout_ms.max(15_000)))
+        };
 
         if IpAddr::from_str(&normalize_ip(&host)).is_err() {
             builder = builder.resolve(&host, sock_addr);

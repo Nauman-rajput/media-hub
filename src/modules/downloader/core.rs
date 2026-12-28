@@ -2,7 +2,7 @@ use crate::core::config::{atomic_replace, resolve_relative, write_private_file, 
 use crate::core::http::{canonicalize_clean, ext_with_dot, is_strictly_inside, relative_posix};
 use crate::core::net::assert_safe_url;
 use crate::core::tool_manager::{configure_hidden_command, find_on_path, resolve_js_runtime, resolve_ytdlp_cookie_args};
-use crate::modules::bridge::remote_stream::{format_youtube_auth_error, is_youtube_url};
+use crate::modules::bridge::remote_stream::{format_youtube_auth_error, is_youtube_bot_error, is_youtube_url};
 use once_cell::sync::Lazy;
 use rand::Rng;
 use regex::Regex;
@@ -1060,6 +1060,9 @@ impl DownloadManager {
             Ok(v) => Ok(v),
             Err(first_err) => {
                 if is_youtube_url(&url_str) {
+                    if is_youtube_bot_error(&first_err) {
+                        return Err(format_youtube_auth_error(&first_err));
+                    }
                     if cookie_args.is_empty() {
                         if let Ok(v) = run_once(&["--extractor-args", "youtube:player_client=web_embedded,android_vr"]).await {
                             return Ok(v);

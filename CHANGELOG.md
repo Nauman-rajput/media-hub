@@ -4,6 +4,15 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-12-29
+
+### Fixed
+- **Prevent Infinite `Buffering stream...` Hang on Failed FFmpeg Streams** — `spawn_ffmpeg_response` now captures FFmpeg `stderr`, logs stream failures to the console, and waits for the first non-empty output chunk before returning `200 OK`; if upstream rejects the stream (e.g., YouTube `403 Forbidden`), the server returns `502 Bad Gateway` immediately instead of an empty `200 OK`.
+- **Fixed 15-Second Media Proxy Cutoff (`open_pinned_http_stream`)** — removed the total request timeout on `/api/bridge/media/:id` streaming proxy connections (using `connect_timeout` + `read_timeout` instead) so long songs/videos never abort mid-playback; added `HEAD` support on `/api/bridge/media/:id`.
+- **Fixed Audio-Only Format & Header Selection** — `/api/bridge/resolve` with `audioOnly: true` now uses `select_remote_audio` (inspecting the actual audio format's extension, HLS flag, and HTTP headers instead of the 720p video format).
+- **Faster YouTube Sign-In Error Reporting** — when YouTube explicitly returns a bot/sign-in challenge, Bridge resolve and Downloader inspect fail fast with actionable `cookies.txt` / `ytdlpCookiesBrowser` guidance instead of spending +5s on a fallback client that emits 403-gated URLs.
+- **Pre-Compiled Route & Parser Regexes** — moved remaining per-request `Regex::new` calls in Bridge, Downloader, and Tool Manager to `once_cell::sync::Lazy`.
+
 ## [2.0.1] - 2026-12-29
 
 ### Fixed

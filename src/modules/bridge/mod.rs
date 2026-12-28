@@ -6,13 +6,15 @@ use crate::core::config::Config;
 use crate::core::events::EventHub;
 use crate::core::http::{json_error, json_response, parse_json_body_bytes};
 use crate::core::jobs::{JobLimiter, JobLimits};
-use crate::core::net::{assert_safe_url, open_pinned_http};
+use crate::core::net::{assert_safe_url, open_pinned_http_stream};
 use crate::core::security::{AccessContext, RateLimiter};
 use crate::core::tool_manager::{configure_hidden_command, resolve_js_runtime, resolve_ytdlp_cookie_args, ToolManager};
 use axum::body::Body;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
 use futures_util::TryStreamExt;
+use once_cell::sync::Lazy;
 use rand::Rng;
 use recent_store::RecentStreamStore;
 use regex::Regex;
@@ -24,10 +26,14 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio_util::io::ReaderStream;
+
+static ABR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/bridge/abr/([a-f0-9]+)/segment$").unwrap());
+static MEDIA_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/bridge/media/([a-f0-9]+)$").unwrap());
+static STREAM_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^/api/bridge/stream/([a-f0-9]+)$").unwrap());
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -42,6 +48,7 @@ struct BridgeSession {
     resolved: ResolvedRemote,
     picked: Option<SelectedStreams>,
     direct_target: String,
+    direct_headers: HashMap<String, String>,
     audio_only: bool,
     created_at: u64,
 }
@@ -106,6 +113,7 @@ impl BridgeModule {
         resolved: ResolvedRemote,
         picked: Option<SelectedStreams>,
         direct_target: String,
+        direct_headers: HashMap<String, String>,
         audio_only: bool,
     ) -> String {
         let mut rng = rand::rngs::OsRng;
@@ -122,6 +130,7 @@ impl BridgeModule {
                 resolved,
                 picked,
                 direct_target,
+                direct_headers,
                 audio_only,
                 created_at: now,
             },
@@ -138,7 +147,7 @@ impl BridgeModule {
         }
     }
 
-    fn stream_ffmpeg(
+    async fn stream_ffmpeg(
         &self,
         cfg: &Config,
         video_url: &str,
@@ -237,10 +246,10 @@ impl BridgeModule {
             "-f".into(), "mp4".into(), "pipe:1".into(),
         ]);
 
-        self.spawn_ffmpeg_response(&ffmpeg, &args, "video/mp4")
+        self.spawn_ffmpeg_response(&ffmpeg, &args, "video/mp4").await
     }
 
-    fn stream_audio_ffmpeg(
+    async fn stream_audio_ffmpeg(
         &self,
         cfg: &Config,
         audio_url: &str,
@@ -285,10 +294,10 @@ impl BridgeModule {
             "-ac".into(), "2".into(), "-f".into(), "mp3".into(), "pipe:1".into(),
         ]);
 
-        self.spawn_ffmpeg_response(&ffmpeg, &args, "audio/mpeg")
+        self.spawn_ffmpeg_response(&ffmpeg, &args, "audio/mpeg").await
     }
 
-    fn spawn_ffmpeg_response(&self, ffmpeg: &str, args: &[String], content_type: &'static str) -> Response {
+    async fn spawn_ffmpeg_response(&self, ffmpeg: &str, args: &[String], content_type: &'static str) -> Response {
         let mut cmd = Command::new(ffmpeg);
         cmd.args(args)
             .stdin(std::process::Stdio::null())
@@ -300,35 +309,106 @@ impl BridgeModule {
             self.job_limiter.release_stream();
             return json_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to spawn FFmpeg.");
         };
-        let Some(stdout) = child.stdout.take() else {
+        let Some(mut stdout) = child.stdout.take() else {
             self.job_limiter.release_stream();
             let _ = child.start_kill();
             return json_error(StatusCode::INTERNAL_SERVER_ERROR, "FFmpeg stdout unavailable.");
         };
-        if let Some(mut stderr) = child.stderr.take() {
+
+        let stderr_buf: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+        let stderr_task = child.stderr.take().map(|mut stderr| {
+            let buf_ref = stderr_buf.clone();
             tokio::spawn(async move {
-                let mut sink = [0u8; 1024];
-                while let Ok(n) = stderr.read(&mut sink).await {
-                    if n == 0 { break; }
+                let mut chunk = [0u8; 1024];
+                while let Ok(n) = stderr.read(&mut chunk).await {
+                    if n == 0 {
+                        break;
+                    }
+                    let text = String::from_utf8_lossy(&chunk[..n]);
+                    if let Ok(mut guard) = buf_ref.lock() {
+                        if guard.len() < 4096 {
+                            let rem = 4096 - guard.len();
+                            guard.push_str(&text.chars().take(rem).collect::<String>());
+                        }
+                    }
                 }
-            });
-        }
+            })
+        });
+
+        // Probe the first output chunk before returning 200 OK so an immediate upstream 403/error
+        // returns a real HTTP 502 instead of leaving the player stuck on "Buffering stream...".
+        let mut first_buf = vec![0u8; 16 * 1024];
+        let first_read = tokio::time::timeout(Duration::from_secs(15), stdout.read(&mut first_buf)).await;
+        let first_bytes = match first_read {
+            Ok(Ok(n)) if n > 0 => {
+                first_buf.truncate(n);
+                Bytes::from(first_buf)
+            }
+            Ok(Ok(_)) => {
+                let _ = child.wait().await;
+                if let Some(t) = stderr_task {
+                    let _ = tokio::time::timeout(Duration::from_millis(500), t).await;
+                }
+                self.job_limiter.release_stream();
+                let err_txt = stderr_buf.lock().ok().map(|s| s.trim().to_string()).unwrap_or_default();
+                let detail = err_txt.lines().last().unwrap_or("Upstream stream returned no data.").trim();
+                eprintln!("[ffmpeg] stream failed (0 bytes): {}", detail);
+                return json_error(
+                    StatusCode::BAD_GATEWAY,
+                    format!("Stream failed to start: {}", detail),
+                );
+            }
+            Ok(Err(e)) => {
+                let _ = child.start_kill();
+                let _ = child.wait().await;
+                self.job_limiter.release_stream();
+                eprintln!("[ffmpeg] stdout read error: {}", e);
+                return json_error(StatusCode::BAD_GATEWAY, format!("Stream read failed: {}", e));
+            }
+            Err(_) => {
+                let _ = child.start_kill();
+                let _ = child.wait().await;
+                self.job_limiter.release_stream();
+                let err_txt = stderr_buf.lock().ok().map(|s| s.trim().to_string()).unwrap_or_default();
+                let detail = err_txt.lines().last().unwrap_or("Timed out waiting for stream data.").trim();
+                eprintln!("[ffmpeg] stream start timeout: {}", detail);
+                return json_error(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    format!("Stream timed out starting: {}", detail),
+                );
+            }
+        };
 
         let guard = Arc::new(Mutex::new(Some(StreamReleaseGuard {
             limiter: self.job_limiter.clone(),
             child: Some(child),
         })));
-        let reader = ReaderStream::new(stdout);
-        let stream = futures_util::stream::unfold((reader, guard), |(mut r, g)| async move {
-            use futures_util::StreamExt;
-            match r.next().await {
-                Some(item) => Some((item, (r, g))),
-                None => {
-                    let _ = g.lock().unwrap().take();
-                    None
+        let reader = ReaderStream::with_capacity(stdout, 32 * 1024);
+        let err_ref = stderr_buf.clone();
+        let stream = futures_util::stream::unfold(
+            (Some(first_bytes), reader, guard, err_ref),
+            |(mut first, mut r, g, err_buf)| async move {
+                use futures_util::StreamExt;
+                if let Some(b) = first.take() {
+                    return Some((Ok::<Bytes, std::io::Error>(b), (None, r, g, err_buf)));
                 }
-            }
-        });
+                match r.next().await {
+                    Some(item) => Some((item, (None, r, g, err_buf))),
+                    None => {
+                        let _ = g.lock().unwrap().take();
+                        if let Ok(s) = err_buf.lock() {
+                            let trimmed = s.trim();
+                            if !trimmed.is_empty() {
+                                if let Some(last) = trimmed.lines().last() {
+                                    eprintln!("[ffmpeg] {}", last);
+                                }
+                            }
+                        }
+                        None
+                    }
+                }
+            },
+        );
 
         Response::builder()
             .status(StatusCode::OK)
@@ -438,24 +518,41 @@ impl BridgeModule {
             };
 
             let mut picked = None;
+            let mut picked_audio = None;
             let mut direct_target = if !resolved.direct_url.is_empty() {
                 resolved.direct_url.clone()
             } else {
                 String::new()
             };
+            let mut direct_headers = resolved.headers.clone();
             if resolved.mode == "extractor" {
-                match select_remote_streams(&resolved, "720") {
-                    Ok(p) => {
-                        direct_target = if audio_only && p.audio_url.is_some() {
-                            p.audio_url.clone().unwrap()
-                        } else if !p.video_url.is_empty() {
-                            p.video_url.clone()
-                        } else {
-                            direct_target
-                        };
+                if audio_only {
+                    match select_remote_audio(&resolved) {
+                        Some(a) => {
+                            direct_target = a.audio_url.clone();
+                            if !a.headers.is_empty() {
+                                direct_headers = a.headers.clone();
+                            }
+                            picked_audio = Some(a);
+                        }
+                        None => return Some(json_error(StatusCode::BAD_REQUEST, "No playable audio stream was found at this URL.")),
+                    }
+                    if let Ok(p) = select_remote_streams(&resolved, "720") {
                         picked = Some(p);
                     }
-                    Err(e) => return Some(json_error(StatusCode::BAD_REQUEST, e)),
+                } else {
+                    match select_remote_streams(&resolved, "720") {
+                        Ok(p) => {
+                            if !p.video_url.is_empty() {
+                                direct_target = p.video_url.clone();
+                            }
+                            if !p.headers.is_empty() {
+                                direct_headers = p.headers.clone();
+                            }
+                            picked = Some(p);
+                        }
+                        Err(e) => return Some(json_error(StatusCode::BAD_REQUEST, e)),
+                    }
                 }
             }
             if direct_target.is_empty() {
@@ -474,12 +571,12 @@ impl BridgeModule {
 
             let is_direct_audio = audio_only
                 && (resolved.mode == "direct"
-                    || picked
+                    || picked_audio
                         .as_ref()
-                        .map(|p| {
-                            !p.is_hls
+                        .map(|a| {
+                            !a.is_hls
                                 && matches!(
-                                    p.ext.to_ascii_lowercase().as_str(),
+                                    a.ext.to_ascii_lowercase().as_str(),
                                     "mp3" | "m4a" | "aac" | "ogg" | "opus" | "wav" | "flac" | "webm"
                                 )
                         })
@@ -527,7 +624,7 @@ impl BridgeModule {
                 "FFmpeg".to_string()
             };
 
-            let id = self.save_session(resolved, picked, direct_target, audio_only);
+            let id = self.save_session(resolved, picked, direct_target, direct_headers, audio_only);
 
             if cfg.mode != "public" {
                 self.recent_store.add(
@@ -583,9 +680,8 @@ impl BridgeModule {
         }
 
         // GET/HEAD /api/bridge/abr/:id/segment
-        let abr_re = Regex::new(r"^/api/bridge/abr/([a-f0-9]+)/segment$").unwrap();
-        if (*method == Method::GET || *method == Method::HEAD) && abr_re.is_match(pathname) {
-            let id = &abr_re.captures(pathname).unwrap()[1];
+        if (*method == Method::GET || *method == Method::HEAD) && ABR_RE.is_match(pathname) {
+            let id = &ABR_RE.captures(pathname).unwrap()[1];
             let sess = match self.sessions.lock().unwrap().get(id).cloned() {
                 Some(s) => s,
                 None => return Some(json_error(StatusCode::NOT_FOUND, "Stream session expired.")),
@@ -670,27 +766,34 @@ impl BridgeModule {
             }
         }
 
-        // GET /api/bridge/media/:id
-        let media_re = Regex::new(r"^/api/bridge/media/([a-f0-9]+)$").unwrap();
-        if *method == Method::GET && media_re.is_match(pathname) {
-            let id = &media_re.captures(pathname).unwrap()[1];
+        // GET/HEAD /api/bridge/media/:id
+        if (*method == Method::GET || *method == Method::HEAD) && MEDIA_RE.is_match(pathname) {
+            let id = &MEDIA_RE.captures(pathname).unwrap()[1];
             let sess = match self.sessions.lock().unwrap().get(id).cloned() {
                 Some(s) => s,
                 None => return Some(json_error(StatusCode::NOT_FOUND, "Stream session expired.")),
             };
-            let mut extra: Vec<(String, String)> = sess
-                .picked
-                .as_ref()
-                .map(|p| p.headers.clone())
-                .unwrap_or_else(|| sess.resolved.headers.clone())
-                .into_iter()
-                .collect();
+            let mut extra: Vec<(String, String)> = if !sess.direct_headers.is_empty() {
+                sess.direct_headers.into_iter().collect()
+            } else {
+                sess.picked
+                    .as_ref()
+                    .map(|p| p.headers.clone())
+                    .unwrap_or_else(|| sess.resolved.headers.clone())
+                    .into_iter()
+                    .collect()
+            };
             if let Some(r) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
                 extra.push(("Range".to_string(), r.to_string()));
             }
-            let upstream = match open_pinned_http(&sess.direct_target, reqwest::Method::GET, &extra, 6, 15000).await {
+            let upstream_method = if *method == Method::HEAD {
+                reqwest::Method::HEAD
+            } else {
+                reqwest::Method::GET
+            };
+            let upstream = match open_pinned_http_stream(&sess.direct_target, upstream_method, &extra, 6, 15000).await {
                 Ok(u) => u,
-                Err(e) => return Some(json_error(StatusCode::BAD_REQUEST, e)),
+                Err(e) => return Some(json_error(StatusCode::BAD_GATEWAY, e)),
             };
             let status = StatusCode::from_u16(upstream.response.status().as_u16()).unwrap_or(StatusCode::OK);
             let ct = upstream
@@ -735,6 +838,13 @@ impl BridgeModule {
                     builder = builder.header(header::CONTENT_RANGE, hv);
                 }
             }
+            if *method == Method::HEAD {
+                return Some(
+                    builder
+                        .body(Body::empty())
+                        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+                );
+            }
             let stream = upstream
                 .response
                 .bytes_stream()
@@ -747,9 +857,8 @@ impl BridgeModule {
         }
 
         // GET /api/bridge/stream/:id
-        let stream_re = Regex::new(r"^/api/bridge/stream/([a-f0-9]+)$").unwrap();
-        if *method == Method::GET && stream_re.is_match(pathname) {
-            let id = &stream_re.captures(pathname).unwrap()[1];
+        if *method == Method::GET && STREAM_RE.is_match(pathname) {
+            let id = &STREAM_RE.captures(pathname).unwrap()[1];
             let sess = match self.sessions.lock().unwrap().get(id).cloned() {
                 Some(s) => s,
                 None => return Some(json_error(StatusCode::NOT_FOUND, "Stream session expired.")),
@@ -800,14 +909,17 @@ impl BridgeModule {
                 if let Err(e) = assert_safe_url(&target).await {
                     return Some(json_error(StatusCode::BAD_REQUEST, e));
                 }
-                return Some(self.stream_audio_ffmpeg(
-                    cfg,
-                    &target,
-                    start_sec,
-                    audio_is_hls,
-                    sess.resolved.is_live,
-                    &audio_headers,
-                ));
+                return Some(
+                    self.stream_audio_ffmpeg(
+                        cfg,
+                        &target,
+                        start_sec,
+                        audio_is_hls,
+                        sess.resolved.is_live,
+                        &audio_headers,
+                    )
+                    .await,
+                );
             }
 
             if sess.resolved.mode == "extractor" {
@@ -834,17 +946,20 @@ impl BridgeModule {
                     return Some(json_error(StatusCode::BAD_REQUEST, e));
                 }
             }
-            return Some(self.stream_ffmpeg(
-                cfg,
-                &video_url,
-                audio_url.as_deref(),
-                &q,
-                start_sec,
-                is_hls,
-                sess.resolved.is_live,
-                &req_headers,
-                &vcodec,
-            ));
+            return Some(
+                self.stream_ffmpeg(
+                    cfg,
+                    &video_url,
+                    audio_url.as_deref(),
+                    &q,
+                    start_sec,
+                    is_hls,
+                    sess.resolved.is_live,
+                    &req_headers,
+                    &vcodec,
+                )
+                .await,
+            );
         }
 
         None

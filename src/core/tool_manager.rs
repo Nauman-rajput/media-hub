@@ -1,4 +1,5 @@
 use crate::core::config::{resolve_relative, Config};
+use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::Serialize;
 use std::fs;
@@ -139,8 +140,8 @@ async fn read_version(bin_path: Option<&str>, args: &[&str]) -> String {
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let first_line = stdout.lines().next().unwrap_or("");
-    let re = Regex::new(r"(\d+\.\d+[\w.-]*)").unwrap();
-    if let Some(caps) = re.captures(first_line) {
+    static VERSION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(\d+\.\d+[\w.-]*)").unwrap());
+    if let Some(caps) = VERSION_RE.captures(first_line) {
         caps[1].to_string()
     } else {
         first_line.chars().take(32).collect::<String>().trim().to_string()

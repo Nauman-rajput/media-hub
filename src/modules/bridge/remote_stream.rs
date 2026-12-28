@@ -16,6 +16,9 @@ static PLAYLIST_EXT_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.(m3u8|mpd)
 static AUDIO_EXT_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)\.(m4a|mp3|aac|opus|ogg|wav|flac)(\?|$)").unwrap()
 });
+static STRIP_EXT_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.[a-z0-9]{2,5}$").unwrap());
+static SEP_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[_-]+").unwrap());
+static HTML_TITLE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)<title[^>]*>([^<]+)</title>").unwrap());
 static IGNORED_IFRAME_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)doubleclick|googlesyndication|googletagmanager|google-analytics|recaptcha|hcaptcha|turnstile|cloudflare\.com/cdn-cgi|facebook\.com/plugins|platform\.twitter\.com/widgets|addthis|sharethis|disqus").unwrap()
 });
@@ -186,10 +189,8 @@ pub fn title_from_url(raw_url: &str) -> String {
         .decode_utf8()
         .map(|s| s.to_string())
         .unwrap_or_else(|_| last_seg.to_string());
-    let ext_re = Regex::new(r"(?i)\.[a-z0-9]{2,5}$").unwrap();
-    let sep_re = Regex::new(r"[_-]+").unwrap();
-    let without_ext = ext_re.replace(&decoded, "");
-    let clean = sep_re.replace_all(&without_ext, " ").trim().to_string();
+    let without_ext = STRIP_EXT_RE.replace(&decoded, "");
+    let clean = SEP_RE.replace_all(&without_ext, " ").trim().to_string();
     if clean.is_empty() {
         parsed.host_str().unwrap_or("Online Video").to_string()
     } else {
@@ -248,6 +249,7 @@ pub struct SelectedAudio {
     pub audio_url: String,
     pub headers: HashMap<String, String>,
     pub acodec: String,
+    pub ext: String,
     pub is_hls: bool,
 }
 
@@ -513,10 +515,19 @@ pub fn select_remote_streams(entry: &ResolvedRemote, quality: &str) -> Result<Se
 
 pub fn select_remote_audio(entry: &ResolvedRemote) -> Option<SelectedAudio> {
     if entry.mode == "direct" || entry.mode == "hls" {
+        let ext = Url::parse(&entry.direct_url)
+            .ok()
+            .and_then(|u| {
+                u.path_segments()
+                    .and_then(|mut s| s.rfind(|p| !p.is_empty()))
+                    .and_then(|seg| seg.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()))
+            })
+            .unwrap_or_default();
         return Some(SelectedAudio {
             audio_url: entry.direct_url.clone(),
             headers: entry.headers.clone(),
             acodec: String::new(),
+            ext,
             is_hls: entry.mode == "hls",
         });
     }
@@ -541,6 +552,7 @@ pub fn select_remote_audio(entry: &ResolvedRemote) -> Option<SelectedAudio> {
             audio_url: best.url.clone(),
             headers: if best.http_headers.is_empty() { entry.headers.clone() } else { best.http_headers.clone() },
             acodec: best.acodec.clone(),
+            ext: best.ext.clone(),
             is_hls: !is_progressive_format(best),
         });
     }
@@ -567,6 +579,7 @@ pub fn select_remote_audio(entry: &ResolvedRemote) -> Option<SelectedAudio> {
         audio_url: chosen.url.clone(),
         headers: if chosen.http_headers.is_empty() { entry.headers.clone() } else { chosen.http_headers.clone() },
         acodec: chosen.acodec.clone(),
+        ext: chosen.ext.clone(),
         is_hls: !is_progressive_format(chosen),
     })
 }
@@ -673,7 +686,11 @@ async fn run_ytdlp_json(
         Ok(v) => Ok(v),
         Err(first_err) => {
             if is_youtube_url(url) {
-                // Skip slow --impersonate retry on YouTube; try ONE fast player_client fallback when no cookies are set
+                // If YouTube explicitly demands sign-in/cookies, fail fast instead of wasting +5s
+                // on fallback clients that either fail again or emit 403-gated URLs.
+                if is_youtube_bot_error(&first_err) {
+                    return Err(format_youtube_auth_error(&first_err));
+                }
                 if cookie_args.is_empty() {
                     let mut yt = base;
                     yt.push("--extractor-args");
@@ -929,8 +946,7 @@ pub fn resolve_remote_media<'a>(
                     buf.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
                 }
                 let html = String::from_utf8_lossy(&buf);
-                let title_re = Regex::new(r"(?i)<title[^>]*>([^<]+)</title>").unwrap();
-                let page_title: String = title_re
+                let page_title: String = HTML_TITLE_RE
                     .captures(&html)
                     .and_then(|c| c.get(1))
                     .map(|m| decode_html_attr(m.as_str()).chars().take(140).collect())
