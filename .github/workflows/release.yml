@@ -9,61 +9,115 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    name: Test, Package Portable ZIP & Publish GitHub Release
+  build-linux:
+    name: Test & Package Linux x64
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Install native TLS build dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
 
-      - name: Run syntax check and full test suite
-        run: |
-          npm run check
-          npm test
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Package clean portable Media-Hub ZIP & tarball
+      - name: Run Rust test suite
+        run: cargo test -- --nocapture
+
+      - name: Build release binary (Linux x64)
+        run: cargo build --release
+
+      - name: Package portable Linux tarball
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          PKG="Media-Hub-${TAG_NAME}"
+          PKG="Media-Hub-${TAG_NAME}-linux-x64"
           mkdir -p "dist/${PKG}"
+          cp target/release/media-hub "dist/${PKG}/media-hub"
           cp -r \
-            package.json server.js config.example.json \
+            Cargo.toml Cargo.lock config.example.json \
             LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md \
             Dockerfile render.yaml \
-            SETUP_MEDIA_HUB.bat START_MEDIA_HUB.bat setup_media_hub.sh start_media_hub.sh \
-            core modules public scripts \
+            setup_media_hub.sh start_media_hub.sh \
+            public src \
             "dist/${PKG}/"
-          chmod +x "dist/${PKG}/setup_media_hub.sh" "dist/${PKG}/start_media_hub.sh"
-          (cd dist && zip -rq "${PKG}.zip" "${PKG}" && tar -czf "${PKG}.tar.gz" "${PKG}")
-          (cd dist && sha256sum "${PKG}.zip" "${PKG}.tar.gz" > SHA256SUMS.txt)
-          ls -lh dist/
+          chmod +x "dist/${PKG}/media-hub" "dist/${PKG}/setup_media_hub.sh" "dist/${PKG}/start_media_hub.sh"
+          (cd dist && tar -czf "${PKG}.tar.gz" "${PKG}")
 
-      - name: Extract release notes from CHANGELOG.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-package
+          path: dist/*.tar.gz
+
+  build-windows:
+    name: Test & Package Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust test suite
+        run: cargo test -- --nocapture
+
+      - name: Build release binary (Windows x64)
+        run: cargo build --release
+
+      - name: Package portable Windows ZIP
+        shell: pwsh
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const tag = process.env.TAG_NAME;
-            const ver = tag.replace(/^v/, "");
-            const text = fs.readFileSync("CHANGELOG.md", "utf8");
-            const re = new RegExp("## \\[" + ver.replace(/\./g, "\\.") + "\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|$)");
-            const m = re.exec(text);
-            const notes = m ? m[1].trim() : `Media Hub ${tag} release.`;
-            const footer = [
+          $pkg = "Media-Hub-$env:TAG_NAME-windows-x64"
+          $dest = "dist/$pkg"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item "target/release/media-hub.exe" "$dest/media-hub.exe"
+          foreach ($f in @("Cargo.toml","Cargo.lock","config.example.json","LICENSE","README.md","CHANGELOG.md","SECURITY.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","Dockerfile","render.yaml","SETUP_MEDIA_HUB.bat","START_MEDIA_HUB.bat")) {
+            Copy-Item $f "$dest/"
+          }
+          Copy-Item -Recurse "public" "$dest/public"
+          Copy-Item -Recurse "src" "$dest/src"
+          Compress-Archive -Path $dest -DestinationPath "dist/$pkg.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: dist/*.zip
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS and extract release notes
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          (cd dist && sha256sum Media-Hub-* > SHA256SUMS.txt)
+          python3 - <<'PY'
+          import os, re
+          tag = os.environ["TAG_NAME"]
+          ver = tag.lstrip("v")
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(r"## \[" + re.escape(ver) + r"\][^\n]*\n([\s\S]*?)(?=\n## \[|$)", text)
+          notes = m.group(1).strip() if m else f"Media Hub {tag} release."
+          footer = "\n".join([
               "",
               "---",
-              "### Portable Quick Install",
-              `1. Download **\`Media-Hub-${tag}.zip\`** (Windows) or **\`Media-Hub-${tag}.tar.gz\`** (Linux/macOS) below.`,
-              "2. Extract anywhere and run **`SETUP_MEDIA_HUB.bat`** (Windows) or **`./setup_media_hub.sh`** (Linux/macOS).",
-              "3. Setup automatically creates self-contained `Videos/`, `Audios/`, `ffmpeg/`, and `thumbnails/` folders inside the extracted Media Hub folder and writes `config.json`.",
-            ].join("\n");
-            fs.writeFileSync("dist/RELEASE_NOTES.md", notes + footer);
-          '
+              "### Portable Quick Install (Prebuilt Rust Binary — No Node.js Required)",
+              f"1. Download **`Media-Hub-{tag}-windows-x64.zip`** (Windows) or **`Media-Hub-{tag}-linux-x64.tar.gz`** (Linux).",
+              "2. Extract anywhere and run **`SETUP_MEDIA_HUB.bat`** (Windows) or **`./setup_media_hub.sh`** (Linux).",
+              "3. Launch anytime with **`START_MEDIA_HUB.bat`** or **`./start_media_hub.sh`**.",
+          ])
+          with open("dist/RELEASE_NOTES.md", "w", encoding="utf-8") as f:
+              f.write(notes + footer)
+          PY
 
       - name: Publish GitHub Release
         env:
@@ -71,8 +125,8 @@ jobs:
           TAG_NAME: ${{ github.ref_name }}
         run: |
           gh release create "${TAG_NAME}" \
-            "dist/Media-Hub-${TAG_NAME}.zip" \
-            "dist/Media-Hub-${TAG_NAME}.tar.gz" \
+            "dist/Media-Hub-${TAG_NAME}-windows-x64.zip" \
+            "dist/Media-Hub-${TAG_NAME}-linux-x64.tar.gz" \
             "dist/SHA256SUMS.txt" \
             --title "Media Hub ${TAG_NAME}" \
             --notes-file dist/RELEASE_NOTES.md

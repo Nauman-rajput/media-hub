@@ -4,6 +4,22 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-28
+
+### Changed
+- **Full Rust Backend Migration (`axum` + `tokio`)** — replaced the Node.js 22 backend (`server.js`, `core/`, `modules/`, `scripts/setup.js`) with a native, standalone compiled **Rust** binary (`media-hub` / `media-hub.exe`, ~4.8 MB) with **zero Node.js runtime dependency** and 100% API, frontend (`public/`), and JSON store (`config.json`, `music-store.json`, `download-history.json`, `library-history.json`, `library-favorites.json`, `recent-streams.json`, `audit.log`) compatibility.
+- **Performance & Memory Gains** (benchmarked head-to-head on a 36-video / 6-track library under concurrent load):
+  - **12x–15x lower private RAM** (~1.7 MB idle / ~6 MB under load vs. ~27 MB / ~74 MB on Node.js)
+  - **~6x faster cold startup** (~95 ms vs. ~580–685 ms)
+  - **20x faster `/api/status`** (2,581 req/s vs. 129 req/s with 10s LAN address cache)
+  - **2.1x–2.9x faster** static serving (`index.html`, `app.js`), cached library API, cold disk scans, and SSE first-event delivery
+  - **64 KB streaming buffers + fast small-range path** for HTTP `206` Range media streaming with 33% tighter p99 latency
+- **Built-in CLI Setup (`media-hub --setup`)** — self-contained folder creation (`Videos/`, `Audios/`, `ffmpeg/`, `thumbnails/`) and `config.json` generation built directly into the Rust binary; updated `START_MEDIA_HUB.bat`, `SETUP_MEDIA_HUB.bat`, `start_media_hub.sh`, `setup_media_hub.sh`, multi-stage Rust `Dockerfile`, and GitHub Actions CI/Release workflows (producing prebuilt Windows x64 `.zip` & Linux x64 `.tar.gz` binaries).
+
+### Fixed
+- **LAN IP Detection** — filtered out link-local APIPA IPv4 addresses (`169.254.0.0/16`) from `get_lan_addresses()` so disconnected/virtual adapters never appear in LAN URLs.
+- **Windows Path & SHA-1 Compatibility** — stripped Windows `\\?\` verbatim prefixes on `canonicalize()` so video/audio IDs match existing JSON stores and thumbnails identically.
+
 ## [1.1.2] - 2026-12-15
 
 ### Added

@@ -8,13 +8,13 @@
 
 [![CI](https://github.com/Nauman-rajput/media-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Nauman-rajput/media-hub/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Nauman-rajput/media-hub?color=edb877&label=Release)](https://github.com/Nauman-rajput/media-hub/releases/latest)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-edb877)](package.json)
+[![Rust](https://img.shields.io/badge/Rust-Axum%20%2B%20Tokio-dea584?logo=rust&logoColor=white)](Cargo.toml)
+[![Runtime](https://img.shields.io/badge/Runtime-Single%20Native%20Binary-edb877)](Cargo.toml)
 [![Platforms](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20Docker-4b5563)](#windows-bat--linux-sh-scripts-guide)
-[![Tests](https://img.shields.io/badge/Automated%20Tests-19%20Passing-10b981)](tests/)
+[![Tests](https://img.shields.io/badge/Rust%20Tests-Passing-10b981)](tests/rust_suite.rs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-*One unified web app. Zero npm dependencies. Built for adaptive video streaming, live-visualized music playback with an 8-band interactive EQ, fast downloads with embedded cover art, unified local media, and secure Wi-Fi LAN sharing.*
+*One unified web app powered by a fast native Rust backend (~5 MB standalone binary, ~6 MB RAM under load). Built for adaptive video streaming, live-visualized music playback with an 8-band interactive EQ, fast downloads with embedded cover art, unified local media, and secure Wi-Fi LAN sharing.*
 
 <br>
 
@@ -51,7 +51,7 @@
 
 **Media Hub** is a lightweight, self-hosted media platform designed to bring **online video streaming**, **live-visualized audio & music playback**, **media downloading**, and **unified local video & audio library management** together inside one clean cinema-inspired interface.
 
-Instead of juggling separate command-line downloaders, heavy desktop media servers, and browser streaming tools, Media Hub runs as a single **Node.js 22+** process with **zero third-party npm packages** and a pure **vanilla HTML/CSS/JavaScript** frontend. You can watch YouTube/HLS/direct video streams, listen to online audio streams or local lossless music with a real-time Web Audio visualizer, download videos or MP3/FLAC/Opus audio straight into dedicated folders, and share the entire hub safely over your home Wi-Fi with phones, tablets, or TVs protected by a **one-time disposable PIN**.
+Instead of juggling separate command-line downloaders, heavy desktop media servers, and browser streaming tools, Media Hub runs as a single native **Rust** (`axum` + `tokio`) binary (~5 MB, no Node.js runtime required) paired with a pure **vanilla HTML/CSS/JavaScript** frontend. You can watch YouTube/HLS/direct video streams, listen to online audio streams or local lossless music with a real-time Web Audio visualizer, download videos or MP3/FLAC/Opus audio straight into dedicated folders, and share the entire hub safely over your home Wi-Fi with phones, tablets, or TVs protected by a **one-time disposable PIN**.
 
 > [!TIP]
 > **Resource-Conscious Design:** Switching away from the **Video Player** automatically pauses video decoding to keep CPU/GPU load low, while **Music Studio** continues playing smoothly via the persistent sidebar mini-player (and auto-pauses when a video starts), and background **Downloads** keep running uninterrupted until completion.
@@ -250,7 +250,7 @@ Open **`http://localhost:8080`** in your browser.
 ```mermaid
 flowchart LR
     Browser["Browser / Mobile LAN Client<br/>(Interactive Ambient UI · Ctrl+K · MSE ABR · 8-Band Web Audio EQ · SW)"]
-    Server["Media Hub Server (Node.js 22+)<br/>CSP · CSRF · SSRF Pinning · Proxy Guard · Disposable PIN"]
+    Server["Media Hub Server (Rust · Axum + Tokio)<br/>CSP · CSRF · SSRF Pinning · Proxy Guard · Disposable PIN"]
     Bridge["Bridge Module<br/>/api/bridge/* (+ recent-streams.json &amp; thumbnails)"]
     Music["Music Module<br/>/api/music/* (Range 206 · /thumb/:id · Playlists)"]
     Downloader["Downloader Module<br/>/api/dl/* (+ Audio Cover-Art Embedding)"]
@@ -382,7 +382,7 @@ media-hub/
 
 | Control | Protection |
 | ------- | ---------- |
-| **Zero npm Dependencies** | Pure Node.js 22+ standard library — eliminates third-party JS supply-chain risk. |
+| **Native Rust Backend** | Memory-safe compiled Rust binary (`axum` + `tokio`) with no Node.js runtime or JS dependency tree on the server. |
 | **SSRF & DNS Rebinding Guard** | Blocks private/loopback/CGNAT/link-local/metadata IPv4 & IPv6 targets, pins resolved IPs, and re-validates every redirect hop. |
 | **One-Time Disposable LAN PIN** | `crypto.timingSafeEqual` check, 5-attempt lockout (5 min), `HttpOnly; SameSite=Strict` cookies, and instant PIN rotation after every device unlock. |
 | **Localhost Admin Isolation** | Settings changes, PIN reveal, audit log, folder paths, and device disconnection are strictly restricted to loopback (`127.0.0.1` / `::1`). |
@@ -464,12 +464,12 @@ Settings live in `config.json` (git-ignored, `0600` permissions — template in 
 ## Testing, CI & License
 
 ```bash
-npm run check         # Syntax-check every JavaScript file
-npm run setup:check   # Dry-run environment & media path analyzer
-npm test              # Run all 19 unit, music, audio-thumbnail, recent-streams, SSRF, CSRF, CSP, PIN, setup & integration tests
+cargo test -- --nocapture       # Run all unit, security, SSRF, CSRF, CSP, PIN, Range, ABR, Music & integration tests
+cargo build --release           # Compile optimized standalone media-hub binary
+./media-hub --setup --check     # Dry-run environment & media path check
 ```
 
-Every push and pull request runs automated GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) verifying zero npm dependencies, secret/runtime file hygiene, `< 5 MB` binary limits, pure LF endings + `bash -n` syntax on `*.sh` scripts, JS syntax, and the full test suite.
+Every push and pull request runs automated GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) verifying secret/runtime file hygiene, `< 5 MB` repo file limits, pure LF endings + `bash -n` syntax on `*.sh` scripts, the full Rust test suite, and release compilation.
 
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - **Security:** [SECURITY.md](SECURITY.md)

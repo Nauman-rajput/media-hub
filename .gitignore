@@ -1,3 +1,8 @@
+# Rust build artifacts
+target/
+media-hub
+media-hub.exe
+
 # Runtime config, secrets & personal data
 config.json
 audit.log

@@ -2,36 +2,40 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
-if [[ -f "${SCRIPT_DIR}/server.js" ]]; then
-  cd "$SCRIPT_DIR"
-else
-  echo "Error: media-hub/server.js not found." >&2
-  exit 1
+BIN="./media-hub"
+if [[ ! -x "$BIN" ]]; then
+  if [[ -x "./target/release/media-hub" ]]; then
+    cp "./target/release/media-hub" "$BIN"
+    chmod +x "$BIN"
+  else
+    if ! command -v cargo >/dev/null 2>&1; then
+      echo "Error: media-hub binary not found and Rust (cargo) is not installed." >&2
+      echo "Run ./setup_media_hub.sh first." >&2
+      exit 1
+    fi
+    echo "Building Media Hub Rust backend (release)..."
+    cargo build --release
+    cp "./target/release/media-hub" "$BIN"
+    chmod +x "$BIN"
+  fi
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "Error: Node.js (v22+) is not installed or not in PATH." >&2
-  echo "Run ./setup_media_hub.sh to install requirements and configure paths." >&2
-  exit 1
-fi
-
-# First-run auto-configuration if config.json does not exist yet
 if [[ ! -f "./config.json" ]]; then
-  echo "First run detected - analyzing paths and requirements..."
-  node "./scripts/setup.js" --auto
+  echo "First run detected - creating Videos, Audios, ffmpeg folders and config.json..."
+  "$BIN" --setup --auto
 fi
 
-PORT_VAL="${PORT:-$(node -p 'try{JSON.parse(require("fs").readFileSync("./config.json","utf8")).port||8080}catch{8080}' 2>/dev/null || echo 8080)}"
+PORT_VAL="${PORT:-$(python3 -c 'import json; print(json.load(open("config.json")).get("port", 8080))' 2>/dev/null || echo 8080)}"
 URL="http://localhost:${PORT_VAL}"
 
-echo "Starting Media Hub on ${URL} ..."
+echo "Starting Media Hub (Rust) on ${URL} ..."
 
-# Open browser automatically when running on a desktop Linux/macOS session
 if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-open >/dev/null 2>&1; then
   (sleep 1.5 && xdg-open "$URL" >/dev/null 2>&1) &
 elif command -v open >/dev/null 2>&1; then
   (sleep 1.5 && open "$URL" >/dev/null 2>&1) &
 fi
 
-exec node server.js
+exec "$BIN"

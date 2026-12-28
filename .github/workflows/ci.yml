@@ -11,22 +11,19 @@ permissions:
 
 jobs:
   verify:
-    name: Syntax, Security Hygiene & Tests (Node 22)
+    name: Build, Security Hygiene & Tests (Rust)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - name: Install native TLS build dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
 
-      - name: Verify zero npm dependencies
-        run: |
-          node -e "const pkg=require('./package.json'); if (pkg.dependencies && Object.keys(pkg.dependencies).length) { console.error('Unexpected npm dependencies found'); process.exit(1); }"
+      - uses: dtolnay/rust-toolchain@stable
 
       - name: Block committed secrets and runtime files
         run: |
-          for forbidden in config.json .env audit.log download-history.json library-history.json library-favorites.json music-store.json; do
+          for forbidden in config.json .env audit.log download-history.json library-history.json library-favorites.json music-store.json recent-streams.json; do
             if [ -e "$forbidden" ]; then
               echo "Forbidden runtime/secret file committed: $forbidden"
               exit 1
@@ -35,14 +32,14 @@ jobs:
 
       - name: Reject large committed binaries (> 5 MB)
         run: |
-          large=$(find . -not -path './.git/*' -type f -size +5M)
+          large=$(find . -not -path './.git/*' -not -path './target/*' -type f -size +5M)
           if [ -n "$large" ]; then
             echo "Files over 5MB found:"
             echo "$large"
             exit 1
           fi
 
-      - name: Ensure Linux shell scripts use LF line endings and are executable
+      - name: Ensure Linux shell scripts use LF line endings and are valid bash
         run: |
           for f in *.sh; do
             [ -e "$f" ] || continue
@@ -53,8 +50,8 @@ jobs:
             bash -n "$f"
           done
 
-      - name: Syntax check all JavaScript files
-        run: npm run check
+      - name: Run Rust unit, security & integration tests
+        run: cargo test -- --nocapture
 
-      - name: Run automated unit, security & integration tests
-        run: npm test
+      - name: Build release binary
+        run: cargo build --release
