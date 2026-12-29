@@ -682,21 +682,27 @@ async fn run_ytdlp_json(
         base.push("--referer");
         base.push(r);
     }
-    match exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &base).await {
+    let is_yt = is_youtube_url(url);
+    let mut initial = base.clone();
+    if is_yt && cookie_args.is_empty() {
+        initial.push("--extractor-args");
+        initial.push("youtube:player_client=default,web_embedded");
+    }
+    match exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &initial).await {
         Ok(v) => Ok(v),
         Err(first_err) => {
-            if is_youtube_url(url) {
-                // If YouTube explicitly demands sign-in/cookies, fail fast instead of wasting +5s
-                // on fallback clients that either fail again or emit 403-gated URLs.
-                if is_youtube_bot_error(&first_err) {
-                    return Err(format_youtube_auth_error(&first_err));
-                }
+            if is_yt {
                 if cookie_args.is_empty() {
-                    let mut yt = base;
-                    yt.push("--extractor-args");
-                    yt.push("youtube:player_client=web_embedded,android_vr");
-                    if let Ok(v) = exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &yt).await {
-                        return Ok(v);
+                    for clients in [
+                        "youtube:player_client=web_embedded,android_vr",
+                        "youtube:player_client=web_embedded",
+                    ] {
+                        let mut yt = base.clone();
+                        yt.push("--extractor-args");
+                        yt.push(clients);
+                        if let Ok(v) = exec_ytdlp_once(ytdlp_bin, js_runtime, cookie_args, url, &yt).await {
+                            return Ok(v);
+                        }
                     }
                 }
                 return Err(format_youtube_auth_error(&first_err));

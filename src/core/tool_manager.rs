@@ -3,6 +3,7 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::Serialize;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -87,9 +88,97 @@ pub fn resolve_js_runtime(cfg: &Config, base_dir: &Path) -> Option<String> {
     None
 }
 
-const ALLOWED_COOKIE_BROWSERS: &[&str] = &[
+pub const ALLOWED_COOKIE_BROWSERS: &[&str] = &[
     "firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium", "safari", "whale",
 ];
+
+const MAX_COOKIE_FILE_SCAN_BYTES: u64 = 512 * 1024;
+
+pub fn is_valid_cookie_browser(raw: &str) -> bool {
+    let browser = raw.trim().to_ascii_lowercase();
+    if browser.is_empty() {
+        return true;
+    }
+    if !browser
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'-' | b'_' | b'.'))
+    {
+        return false;
+    }
+    match browser.split_once(':') {
+        Some((base, profile)) => ALLOWED_COOKIE_BROWSERS.contains(&base) && !profile.is_empty(),
+        None => ALLOWED_COOKIE_BROWSERS.contains(&browser.as_str()),
+    }
+}
+
+fn count_cookie_lines(path: &Path) -> usize {
+    let Ok(file) = fs::File::open(path) else {
+        return 0;
+    };
+    let mut buf = Vec::new();
+    if file
+        .take(MAX_COOKIE_FILE_SCAN_BYTES)
+        .read_to_end(&mut buf)
+        .is_err()
+    {
+        return 0;
+    }
+    let text = String::from_utf8_lossy(&buf);
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && (!l.starts_with('#') || l.starts_with("#HttpOnly_")))
+        .count()
+}
+
+pub fn youtube_cookies_status(cfg: &Config, base_dir: &Path) -> serde_json::Value {
+    let explicit = cfg.ytdlp_cookies_file.trim();
+    let active_file: Option<(PathBuf, u64)> = if !explicit.is_empty() {
+        let p = resolve_relative(base_dir, explicit);
+        fs::metadata(&p)
+            .ok()
+            .filter(|m| m.is_file() && m.len() > 0)
+            .map(|m| (p, m.len()))
+    } else {
+        None
+    }
+    .or_else(|| {
+        let auto_cookies = base_dir.join("cookies.txt");
+        fs::metadata(&auto_cookies)
+            .ok()
+            .filter(|m| m.is_file() && m.len() > 0)
+            .map(|m| (auto_cookies, m.len()))
+    });
+
+    let browser_raw = cfg.ytdlp_cookies_browser.trim().to_ascii_lowercase();
+    let browser = if !browser_raw.is_empty() && is_valid_cookie_browser(&browser_raw) {
+        browser_raw
+    } else {
+        String::new()
+    };
+
+    let (file_exists, file_bytes, cookie_lines) = match active_file {
+        Some((path, len)) => (true, len, count_cookie_lines(&path)),
+        None => (false, 0, 0),
+    };
+
+    let (configured, source) = if file_exists {
+        (true, "file")
+    } else if !browser.is_empty() {
+        (true, "browser")
+    } else {
+        (false, "none")
+    };
+
+    serde_json::json!({
+        "configured": configured,
+        "source": source,
+        "browser": browser,
+        "fileExists": file_exists,
+        "fileBytes": file_bytes,
+        "cookieLines": cookie_lines,
+    })
+}
 
 pub fn resolve_ytdlp_cookie_args(cfg: &Config, base_dir: &Path) -> Vec<String> {
     // 1. Explicit cookies file in config.json / YTDLP_COOKIES
@@ -107,15 +196,8 @@ pub fn resolve_ytdlp_cookie_args(cfg: &Config, base_dir: &Path) -> Vec<String> {
     }
     // 3. Optional browser cookies (e.g. "firefox", "chrome", "edge", "brave")
     let browser = cfg.ytdlp_cookies_browser.trim().to_ascii_lowercase();
-    if !browser.is_empty() {
-        let base_browser = browser.split(':').next().unwrap_or("");
-        if ALLOWED_COOKIE_BROWSERS.contains(&base_browser)
-            && browser
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'-' | b'_' | b'.'))
-        {
-            return vec!["--cookies-from-browser".into(), browser];
-        }
+    if !browser.is_empty() && is_valid_cookie_browser(&browser) {
+        return vec!["--cookies-from-browser".into(), browser];
     }
     Vec::new()
 }

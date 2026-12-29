@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1018">
 <title>Media Hub</title>
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./css/app.css?v=40">
+<link rel="stylesheet" href="./css/app.css?v=41">
 </head>
 <body class="splash-active">
 <div class="splash-screen" id="splashScreen" role="status" aria-label="Loading Media Hub">
@@ -433,7 +433,7 @@
   <!-- ============ VIEW 5: SETTINGS (route #preferences — "settings" is a reserved hash on claude.ai) ============ -->
   <section class="view settings-shell" id="view-preferences" hidden>
     <div class="subnav" id="subnav" role="navigation" aria-label="Settings sections">
-      <button class="chip active" data-jump="sec-general" aria-current="true">General</button><button class="chip" data-jump="sec-appearance">Appearance</button><button class="chip" data-jump="sec-storage">Storage</button><button class="chip" data-jump="sec-network">Network &amp; LAN</button><button class="chip" data-jump="sec-security">Security</button><button class="chip" data-jump="sec-tools">Media tools</button>
+      <button class="chip active" data-jump="sec-general" aria-current="true">General</button><button class="chip" data-jump="sec-appearance">Appearance</button><button class="chip" data-jump="sec-storage">Storage</button><button class="chip" data-jump="sec-youtube">YouTube</button><button class="chip" data-jump="sec-network">Network &amp; LAN</button><button class="chip" data-jump="sec-security">Security</button><button class="chip" data-jump="sec-tools">Media tools</button>
     </div>
     <div class="card sec" id="sec-general"><h3>General</h3>
       <label class="setting"><span>Autoplay next<small>Player + Library</small></span><input class="switch" type="checkbox" id="optAuto" checked></label>
@@ -455,6 +455,42 @@
       <div class="setting setting-stack"><span>Music library folder<small>Your original local audio files stay here</small></span><input class="text-input" id="musicFolder" placeholder="D:\Audios" spellcheck="false"></div>
       <div class="setting setting-stack"><span>Audio download folder<small>Audio-only downloads save here (shown in Library as “Downloaded”)</small></span><input class="text-input" id="audioDlFolder" placeholder="D:\Downloads\MediaHub\Audios" spellcheck="false"></div>
       <div class="setting setting-stack"><span class="muted">Paths are checked on the server (absolute, readable, not a symlink).</span><button class="button primary small" id="saveStorage">Save folders</button></div>
+    </div>
+    <div class="card sec" id="sec-youtube">
+      <div class="yt-sec-head">
+        <div>
+          <h3>YouTube Cookies</h3>
+          <p class="muted yt-sec-sub">Optional authentication for age-restricted or bot-checked YouTube videos. Stored privately on this PC and never written to logs.</p>
+        </div>
+        <span class="yt-status-pill" id="ytCookieStatus" role="status" aria-live="polite"><span class="status-dot off" id="ytCookieDot"></span><span id="ytCookieStatusText">Not set</span></span>
+      </div>
+      <div class="setting setting-stack yt-cookies-block">
+        <span>Paste cookies.txt<small>Paste Netscape format cookies or upload a .txt file from your computer</small></span>
+        <textarea class="text-input yt-cookies-textarea" id="ytCookiesText" rows="5" spellcheck="false" autocomplete="off" placeholder="# Netscape HTTP Cookie File&#10;.youtube.com&#9;TRUE&#9;/&#9;TRUE&#9;1800000000&#9;SID&#9;..."></textarea>
+        <input type="file" id="ytCookiesFile" accept=".txt,text/plain" hidden>
+        <div class="yt-cookies-actions">
+          <button type="button" class="button primary small" id="ytSaveCookiesBtn">Save cookies.txt</button>
+          <button type="button" class="button secondary small" id="ytUploadCookiesBtn">Upload cookies.txt</button>
+          <button type="button" class="button secondary small" id="ytTestBtn">Test YouTube</button>
+          <button type="button" class="button secondary small yt-clear-btn" id="ytClearCookiesBtn">Clear</button>
+        </div>
+        <div class="yt-test-status" id="ytTestStatus" role="status" aria-live="polite" hidden></div>
+      </div>
+      <div class="setting">
+        <span>Browser cookies<small>Optional fallback: let yt-dlp read cookies directly from a local browser</small></span>
+        <select id="ytCookiesBrowser" aria-label="Browser cookies">
+          <option value="">None</option>
+          <option value="firefox">Firefox</option>
+          <option value="chrome">Chrome</option>
+          <option value="edge">Edge</option>
+          <option value="brave">Brave</option>
+          <option value="opera">Opera</option>
+          <option value="vivaldi">Vivaldi</option>
+          <option value="chromium">Chromium</option>
+          <option value="safari">Safari</option>
+          <option value="whale">Whale</option>
+        </select>
+      </div>
     </div>
     <div class="card sec" id="sec-network"><h3>Network &amp; LAN</h3>
       <label class="setting"><span>LAN access<small id="lanSub">Other devices on your Wi-Fi can open this hub</small></span><input class="switch" type="checkbox" id="optLan"></label>
@@ -549,6 +585,6 @@
   </div>
 </div>
 <button type="button" class="scroll-top-btn" id="scrollTopBtn" aria-label="Scroll back to top" title="Back to top" hidden>↑</button>
-<script src="./js/app.js?v=40"></script></script></script></script>
+<script src="./js/app.js?v=41"></script>
 </body>
 </html>

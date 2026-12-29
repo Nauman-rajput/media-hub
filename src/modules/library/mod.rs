@@ -31,6 +31,10 @@ static VIDEO_EXT_RE: Lazy<Regex> = Lazy::new(|| {
 
 const SCAN_TTL_MS: u64 = 5000;
 
+fn is_valid_media_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -840,8 +844,8 @@ impl LibraryModule {
                     Err(e) => return Some(json_error(StatusCode::BAD_REQUEST, e)),
                 };
                 let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
-                if id.is_empty() {
-                    return Some(json_error(StatusCode::BAD_REQUEST, "Missing id."));
+                if !is_valid_media_id(id) {
+                    return Some(json_error(StatusCode::BAD_REQUEST, "Missing or invalid id."));
                 }
                 let entry = VideoHistoryEntry {
                     time: body.get("time").and_then(|v| v.as_f64()).unwrap_or(0.0),
@@ -869,8 +873,8 @@ impl LibraryModule {
                     Err(e) => return Some(json_error(StatusCode::BAD_REQUEST, e)),
                 };
                 let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
-                if id.is_empty() {
-                    return Some(json_error(StatusCode::BAD_REQUEST, "Missing id."));
+                if !is_valid_media_id(id) {
+                    return Some(json_error(StatusCode::BAD_REQUEST, "Missing or invalid id."));
                 }
                 let next = {
                     let mut f = self.favorites.lock().unwrap();

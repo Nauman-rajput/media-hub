@@ -4,6 +4,18 @@ All notable changes to **Media Hub** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **In-App YouTube Cookies Settings (`v41`)** — added localhost-only `GET /api/settings`, `youtubeCookies` status reporting in `/api/status` & `/api/settings`, atomic Netscape `cookies.txt` paste/upload & clear endpoints (`youtubeCookiesText`, `clearYoutubeCookies`, allowlisted `ytdlpCookiesBrowser`), and a **Settings → YouTube Cookies** card with status pill, file uploader, browser selector, and 1-click **Test YouTube** check (never logging or echoing cookie secrets).
+
+### Fixed
+- **Downloader Deadlock on Job Start** — released the `DownloadManager.jobs` mutex before calling `self.emit(...)` in `run_job()`, preventing server deadlocks when starting downloads while SSE listeners read the job list.
+- **Cookieless YouTube Streaming & Downloads** — passed `youtube:player_client=default,web_embedded` initially when no cookies are configured and restored automatic `web_embedded,android_vr` → `web_embedded` client fallbacks across Bridge resolve, Downloader inspect, and download retries.
+- **FFmpeg 9.x Remote ABR Compatibility** — removed `-thread_queue_size 1024` from remote HTTP input arguments in `AbrManager::build_producer_args()` (rejected by FFmpeg 9.1 with HTTP 422).
+- **Library Media ID Validation** — enforced strict 16-character lowercase hex ID validation on `POST /api/lib/history` and `POST /api/lib/favorites` (`400 Bad Request` on invalid IDs).
+- **HTML & Service Worker Cleanup (`v41`)** — removed stray `</script>` closing tags in `public/index.html` and bumped Service Worker shell cache & asset URLs to `v41`.
+
 ## [2.0.3] - 2026-12-29
 
 ### Added

@@ -172,6 +172,7 @@ const API = {
   libInfo: id => reqJson(`/api/lib/info/${encodeURIComponent(id)}`),
   toggleFav: id => reqJson('/api/lib/favorites', { method: 'POST', body: JSON.stringify({ id }) }),
   saveProgress: (id, time, duration) => reqJson('/api/lib/history', { method: 'POST', body: JSON.stringify({ id, time, duration }) }),
+  settings: () => reqJson('/api/settings'),
   saveSettings: payload => reqJson('/api/settings', { method: 'POST', body: JSON.stringify(payload) }),
   lanDevices: () => reqJson('/api/lan/devices'),
   disconnectDevice: id => reqJson(`/api/lan/devices/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' }),
@@ -289,7 +290,7 @@ function go(view) {
   if (!serverOffline) {
     if (view === 'overview') renderOverview();
     if (view === 'system') renderSystem();
-    if (view === 'preferences') { renderAudit(); refreshLanDevices(); }
+    if (view === 'preferences') { renderAudit(); refreshLanDevices(); refreshYoutubeCookies(); }
   }
 }
 
@@ -1923,6 +1924,181 @@ $('#saveStorage').addEventListener('click', async () => {
     await Promise.all([loadLibrary(), loadMusicLibrary(true)]);
     renderAudit();
   } catch (err) { toast(err.message); }
+});
+
+/* ---- YouTube Cookies Settings ---- */
+let youtubeCookiesState = null;
+
+function renderYoutubeCookies(info) {
+  youtubeCookiesState = info && typeof info === 'object' ? info : null;
+  const pill = $('#ytCookieStatus');
+  const dot = $('#ytCookieDot');
+  const textEl = $('#ytCookieStatusText');
+  const sel = $('#ytCookiesBrowser');
+  const configured = Boolean(info && info.configured && info.source && info.source !== 'none');
+  let label = 'Not set';
+  if (configured) {
+    if (info.source === 'file') {
+      const n = Number(info.cookieLines) || 0;
+      label = `cookies.txt active (${n} cookies)`;
+    } else if (info.source === 'browser') {
+      label = `Browser: ${info.browser || 'auto'}`;
+    }
+  }
+  if (textEl) textEl.textContent = label;
+  if (pill) pill.classList.toggle('is-active', configured);
+  if (dot) {
+    dot.classList.toggle('off', !configured);
+    dot.classList.remove('bad');
+  }
+  if (sel) {
+    const browserVal = (info && typeof info.browser === 'string') ? info.browser.trim() : '';
+    if (browserVal && ![...sel.options].some(o => o.value === browserVal)) {
+      const opt = document.createElement('option');
+      opt.value = browserVal;
+      opt.textContent = browserVal;
+      sel.append(opt);
+    }
+    sel.value = browserVal;
+  }
+  const editable = canManageLan && statusCache?.mode !== 'public';
+  ['#ytCookiesText', '#ytSaveCookiesBtn', '#ytUploadCookiesBtn', '#ytClearCookiesBtn', '#ytCookiesBrowser'].forEach(s => {
+    const el = $(s);
+    if (el) el.disabled = !editable;
+  });
+}
+
+async function refreshYoutubeCookies() {
+  if (!canManageLan || statusCache?.mode === 'public') {
+    if (statusCache?.youtubeCookies) renderYoutubeCookies(statusCache.youtubeCookies);
+    return;
+  }
+  try {
+    const st = await API.settings();
+    if (st?.youtubeCookies) renderYoutubeCookies(st.youtubeCookies);
+  } catch {
+    if (statusCache?.youtubeCookies) renderYoutubeCookies(statusCache.youtubeCookies);
+  }
+}
+
+function setYoutubeTestStatus(state, message) {
+  const el = $('#ytTestStatus');
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.textContent = '';
+    el.className = 'yt-test-status';
+    return;
+  }
+  el.hidden = false;
+  el.className = 'yt-test-status' + (state === 'ok' ? ' ok' : state === 'err' ? ' err' : '');
+  el.textContent = message;
+}
+
+async function saveYoutubeCookiesText(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) {
+    toast('Paste cookies.txt contents first');
+    $('#ytCookiesText')?.focus();
+    return;
+  }
+  const saveBtn = $('#ytSaveCookiesBtn');
+  const uploadBtn = $('#ytUploadCookiesBtn');
+  if (saveBtn) saveBtn.disabled = true;
+  if (uploadBtn) uploadBtn.disabled = true;
+  try {
+    const res = await API.saveSettings({ youtubeCookiesText: text });
+    if (res?.youtubeCookies) renderYoutubeCookies(res.youtubeCookies);
+    else await refreshYoutubeCookies();
+    if ($('#ytCookiesText')) $('#ytCookiesText').value = '';
+    toast('YouTube cookies saved');
+    renderAudit();
+  } catch (err) {
+    toast(err.message || 'Failed to save YouTube cookies');
+  } finally {
+    const editable = canManageLan && statusCache?.mode !== 'public';
+    if (saveBtn) saveBtn.disabled = !editable;
+    if (uploadBtn) uploadBtn.disabled = !editable;
+  }
+}
+
+$('#ytSaveCookiesBtn')?.addEventListener('click', () => {
+  saveYoutubeCookiesText($('#ytCookiesText')?.value || '');
+});
+
+$('#ytUploadCookiesBtn')?.addEventListener('click', () => {
+  $('#ytCookiesFile')?.click();
+});
+
+$('#ytCookiesFile')?.addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (file.size > 512 * 1024) {
+    toast('cookies.txt file is too large (max 512 KB)');
+    return;
+  }
+  try {
+    const text = await file.text();
+    if ($('#ytCookiesText')) $('#ytCookiesText').value = text;
+    await saveYoutubeCookiesText(text);
+  } catch {
+    toast('Could not read selected file');
+  }
+});
+
+$('#ytClearCookiesBtn')?.addEventListener('click', async () => {
+  const btn = $('#ytClearCookiesBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await API.saveSettings({ clearYoutubeCookies: true });
+    if (res?.youtubeCookies) renderYoutubeCookies(res.youtubeCookies);
+    else await refreshYoutubeCookies();
+    if ($('#ytCookiesText')) $('#ytCookiesText').value = '';
+    setYoutubeTestStatus('', '');
+    toast('YouTube cookies cleared');
+    renderAudit();
+  } catch (err) {
+    toast(err.message || 'Failed to clear YouTube cookies');
+  } finally {
+    const editable = canManageLan && statusCache?.mode !== 'public';
+    if (btn) btn.disabled = !editable;
+  }
+});
+
+$('#ytCookiesBrowser')?.addEventListener('change', async e => {
+  const sel = e.target;
+  const val = sel.value;
+  const prev = youtubeCookiesState?.browser || '';
+  sel.disabled = true;
+  try {
+    const res = await API.saveSettings({ ytdlpCookiesBrowser: val });
+    if (res?.youtubeCookies) renderYoutubeCookies(res.youtubeCookies);
+    else await refreshYoutubeCookies();
+    toast(val ? `Browser cookies set to ${val}` : 'Browser cookies disabled');
+    renderAudit();
+  } catch (err) {
+    sel.value = prev;
+    toast(err.message || 'Failed to update browser cookies');
+  } finally {
+    const editable = canManageLan && statusCache?.mode !== 'public';
+    sel.disabled = !editable;
+  }
+});
+
+$('#ytTestBtn')?.addEventListener('click', async () => {
+  const btn = $('#ytTestBtn');
+  if (btn) btn.disabled = true;
+  setYoutubeTestStatus('pending', 'Testing YouTube streaming…');
+  try {
+    const res = await API.resolve('https://www.youtube.com/watch?v=jNQXAC9IVRw');
+    const title = res?.title ? ` (${res.title})` : '';
+    setYoutubeTestStatus('ok', `✓ YouTube streaming is working${title}`);
+  } catch (err) {
+    setYoutubeTestStatus('err', err?.message || 'YouTube streaming test failed');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 $('#optLight').addEventListener('change', e => setTheme(e.target.checked ? 'light' : 'dark'));
 
@@ -3814,6 +3990,7 @@ async function bootData() {
       $('#setMax').value = String(statusCache.defaults.maxConcurrentDownloads || 2);
       syncDownloaderDefaults();
     }
+    renderYoutubeCookies(statusCache.youtubeCookies || null);
     setServerOffline(false);
     renderLanDevices();
   } catch (err) {

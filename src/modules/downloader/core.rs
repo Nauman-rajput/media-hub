@@ -30,9 +30,6 @@ static MEDIA_EXT_RE: Lazy<Regex> = Lazy::new(|| {
 static SAFE_FORMAT_ID_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9_+./-]{1,64}$").unwrap());
 static SAFE_SUBLANG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9_.,*-]{1,40}$").unwrap());
 static PLAYLIST_ITEMS_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[0-9,\-: ]{1,60}$").unwrap());
-static YT_BOT_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?i)sign in to confirm you.?re not a bot|login_required|http error 403").unwrap()
-});
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -1056,16 +1053,25 @@ impl DownloadManager {
             }
         };
 
-        match run_once(&[]).await {
+        let is_yt = is_youtube_url(&url_str);
+        let initial_extra: &[&str] = if is_yt && cookie_args.is_empty() {
+            &["--extractor-args", "youtube:player_client=default,web_embedded"]
+        } else {
+            &[]
+        };
+
+        match run_once(initial_extra).await {
             Ok(v) => Ok(v),
             Err(first_err) => {
-                if is_youtube_url(&url_str) {
-                    if is_youtube_bot_error(&first_err) {
-                        return Err(format_youtube_auth_error(&first_err));
-                    }
+                if is_yt {
                     if cookie_args.is_empty() {
-                        if let Ok(v) = run_once(&["--extractor-args", "youtube:player_client=web_embedded,android_vr"]).await {
-                            return Ok(v);
+                        for clients in [
+                            "youtube:player_client=web_embedded,android_vr",
+                            "youtube:player_client=web_embedded",
+                        ] {
+                            if let Ok(v) = run_once(&["--extractor-args", clients]).await {
+                                return Ok(v);
+                            }
                         }
                     }
                     return Err(format_youtube_auth_error(&first_err));
@@ -1239,16 +1245,28 @@ impl DownloadManager {
             }
         };
 
-        {
+        let start_snap = {
             let mut jobs = self.jobs.lock().unwrap();
-            if let Some(j) = jobs.get_mut(&job_id) {
+            jobs.get_mut(&job_id).map(|j| {
                 j.append_log(&format!("Starting download into {}", target_dir.display()));
-                self.emit(DownloadEvent::Job(j.clone()));
-            }
+                j.clone()
+            })
+        };
+        if let Some(snap) = start_snap {
+            self.emit(DownloadEvent::Job(snap));
         }
 
-        let mut extra_args: Vec<&str> = Vec::new();
-        for attempt in 0..=1u8 {
+        let is_cookieless_yt = cookie_args.is_empty() && is_youtube_url(&job_snap.url);
+        let yt_fallbacks: &[&str] = &[
+            "youtube:player_client=web_embedded,android_vr",
+            "youtube:player_client=web_embedded",
+        ];
+        let mut extra_args: Vec<&str> = if is_cookieless_yt {
+            vec!["--extractor-args", "youtube:player_client=default,web_embedded"]
+        } else {
+            Vec::new()
+        };
+        for attempt in 0..=yt_fallbacks.len() {
             let current_job = match self.jobs.lock().unwrap().get(&job_id).cloned() {
                 Some(j) if j.status != "cancelled" => j,
                 _ => break,
@@ -1416,7 +1434,7 @@ impl DownloadManager {
                 .map(|j| j.status == "cancelled")
                 .unwrap_or(true);
             if is_cancelled {
-                if let Some(snap) = {
+                let cancel_snap = {
                     let mut jobs = self.jobs.lock().unwrap();
                     jobs.get_mut(&job_id).map(|j| {
                         j.phase = "Cancelled".to_string();
@@ -1424,28 +1442,43 @@ impl DownloadManager {
                         j.eta.clear();
                         j.clone()
                     })
-                } {
+                };
+                if let Some(snap) = cancel_snap {
                     self.persist_history();
                     self.emit(DownloadEvent::Job(snap));
                 }
                 break;
             }
 
-            if code != 0 && attempt == 0 && cookie_args.is_empty() && is_youtube_url(&current_job.url) && YT_BOT_RE.is_match(&last_line_error) {
-                if let Some(snap) = {
-                    let mut jobs = self.jobs.lock().unwrap();
-                    jobs.get_mut(&job_id).map(|j| {
-                        j.status = "fetching".to_string();
-                        j.phase = "Retrying YouTube (web_embedded)…".to_string();
-                        j.error.clear();
-                        j.append_log("YouTube bot check detected — retrying with web_embedded,android_vr client…");
-                        j.clone()
-                    })
-                } {
-                    self.emit(DownloadEvent::Job(snap));
+            if code != 0 && is_cookieless_yt && attempt < yt_fallbacks.len() {
+                let low_err = last_line_error.to_ascii_lowercase();
+                let retryable = is_youtube_bot_error(&last_line_error)
+                    || low_err.contains("http error 403")
+                    || (attempt > 0 && low_err.contains("requested format"));
+                if retryable {
+                    let next_client = yt_fallbacks[attempt];
+                    let client_label = next_client
+                        .strip_prefix("youtube:player_client=")
+                        .unwrap_or(next_client);
+                    let retry_snap = {
+                        let mut jobs = self.jobs.lock().unwrap();
+                        jobs.get_mut(&job_id).map(|j| {
+                            j.status = "fetching".to_string();
+                            j.phase = format!("Retrying YouTube ({})…", client_label);
+                            j.error.clear();
+                            j.append_log(&format!(
+                                "YouTube bot check detected — retrying with {} client…",
+                                client_label
+                            ));
+                            j.clone()
+                        })
+                    };
+                    if let Some(snap) = retry_snap {
+                        self.emit(DownloadEvent::Job(snap));
+                    }
+                    extra_args = vec!["--extractor-args", next_client];
+                    continue;
                 }
-                extra_args = vec!["--extractor-args", "youtube:player_client=web_embedded,android_vr"];
-                continue;
             }
 
             let final_snap = {

@@ -1,7 +1,9 @@
 use crate::core::abr::{AbrManager, SEG_DURATION};
 use crate::core::audit::AuditLogger;
 use crate::core::auth::{generate_pin, AuthManager, UnlockResult};
-use crate::core::config::{is_valid_pin, load_config, save_config, Config};
+use crate::core::config::{
+    atomic_replace, is_valid_pin, load_config, save_config, write_private_file, Config,
+};
 use crate::core::events::EventHub;
 use crate::core::http::{json_error, json_response, parse_json_body_bytes, send_static};
 use crate::core::jobs::{JobLimiter, JobLimits};
@@ -9,7 +11,7 @@ use crate::core::net::get_lan_addresses;
 use crate::core::security::{
     apply_security_headers, check_access, check_csrf, AccessResult, CsrfResult, RateLimiter,
 };
-use crate::core::tool_manager::ToolManager;
+use crate::core::tool_manager::{is_valid_cookie_browser, youtube_cookies_status, ToolManager};
 use crate::modules::bridge::BridgeModule;
 use crate::modules::downloader::DownloaderModule;
 use crate::modules::library::LibraryModule;
@@ -27,10 +29,41 @@ use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tokio_util::io::ReaderStream;
 
 const MAX_JSON_BODY: usize = 1024 * 1024;
+const MAX_COOKIES_BYTES: usize = 512 * 1024;
+
+fn is_valid_netscape_cookies(raw: &str) -> bool {
+    if raw.is_empty() || raw.len() > MAX_COOKIES_BYTES || raw.as_bytes().contains(&0) {
+        return false;
+    }
+    let content = raw.trim_start_matches('\u{feff}');
+    let mut valid_lines = 0usize;
+    for raw_line in content.lines() {
+        let line = raw_line.trim_end_matches('\r');
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with('#') && !trimmed.starts_with("#HttpOnly_") {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 7 {
+            return false;
+        }
+        let domain = cols[0].trim();
+        let domain_val = domain.strip_prefix("#HttpOnly_").unwrap_or(domain);
+        let name = cols[5].trim();
+        if domain_val.is_empty() || name.is_empty() {
+            return false;
+        }
+        valid_lines += 1;
+    }
+    valid_lines > 0
+}
 
 #[derive(Clone, Default)]
 pub struct AppOptions {
@@ -524,6 +557,7 @@ async fn dispatch(
             if cfg.lan_access && !cfg.lan_pin.is_empty() {
                 out["lanPin"] = json!(cfg.lan_pin);
             }
+            out["youtubeCookies"] = youtube_cookies_status(&cfg, &state.base_dir);
         }
         return json_response(StatusCode::OK, &out);
     }
@@ -541,8 +575,35 @@ async fn dispatch(
         return json_response(StatusCode::OK, &state.audit.list(30));
     }
 
+    if *method == Method::GET && pathname == "/api/settings" {
+        if !ctx.local || cfg.mode == "public" {
+            return json_error(StatusCode::FORBIDDEN, "Settings are only available from localhost.");
+        }
+        return json_response(
+            StatusCode::OK,
+            &json!({
+                "mode": cfg.mode,
+                "port": cfg.port,
+                "lanAccess": cfg.lan_access,
+                "lanPin": if cfg.lan_access { cfg.lan_pin.as_str() } else { "" },
+                "maxConcurrentDownloads": cfg.max_concurrent_downloads,
+                "defaultContainer": cfg.default_container,
+                "defaultQuality": cfg.default_quality,
+                "folders": {
+                    "libraryFolder": cfg.library_folder,
+                    "downloadFolder": cfg.download_folder,
+                    "musicFolder": cfg.music_folder,
+                    "audioDownloadFolder": cfg.audio_download_folder,
+                    "thumbnailFolder": cfg.thumbnail_folder,
+                    "toolsFolder": cfg.tools_folder,
+                },
+                "youtubeCookies": youtube_cookies_status(&cfg, &state.base_dir),
+            }),
+        );
+    }
+
     if (*method == Method::POST || *method == Method::PATCH) && pathname == "/api/settings" {
-        if !ctx.local {
+        if !ctx.local || cfg.mode == "public" {
             return json_error(StatusCode::FORBIDDEN, "Settings can only be changed from localhost.");
         }
         let body = match parse_json_body_bytes(&body_bytes) {
@@ -550,35 +611,120 @@ async fn dispatch(
             Err(e) => return json_error(StatusCode::BAD_REQUEST, e),
         };
 
+        let mut validated_folders: Vec<(&str, String)> = Vec::new();
+        for (field, err_label) in [
+            ("libraryFolder", "libraryFolder"),
+            ("downloadFolder", "downloadFolder"),
+            ("musicFolder", "musicFolder"),
+            ("audioDownloadFolder", "audioDownloadFolder"),
+        ] {
+            if let Some(raw) = body.get(field).and_then(|v| v.as_str()) {
+                let trimmed = raw.trim();
+                if !is_valid_folder(trimmed) {
+                    return json_error(
+                        StatusCode::BAD_REQUEST,
+                        format!("{} must be an absolute, readable non-symlink directory.", err_label),
+                    );
+                }
+                validated_folders.push((field, trimmed.to_string()));
+            }
+        }
+
+        let clear_youtube_cookies = body
+            .get("clearYoutubeCookies")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let youtube_cookies_text = match body.get("youtubeCookiesText") {
+            Some(v) if !v.is_null() => {
+                let Some(raw) = v.as_str() else {
+                    return json_error(StatusCode::BAD_REQUEST, "youtubeCookiesText must be a string.");
+                };
+                if !is_valid_netscape_cookies(raw) {
+                    return json_error(
+                        StatusCode::BAD_REQUEST,
+                        "Invalid Netscape cookies.txt format. Paste valid tab-separated Netscape cookie lines (up to 512 KB).",
+                    );
+                }
+                Some(raw)
+            }
+            _ => None,
+        };
+        let ytdlp_cookies_browser = match body.get("ytdlpCookiesBrowser") {
+            Some(v) if !v.is_null() => {
+                let Some(raw) = v.as_str() else {
+                    return json_error(StatusCode::BAD_REQUEST, "ytdlpCookiesBrowser must be a string.");
+                };
+                if !is_valid_cookie_browser(raw) {
+                    return json_error(
+                        StatusCode::BAD_REQUEST,
+                        "Invalid browser name for ytdlpCookiesBrowser.",
+                    );
+                }
+                Some(raw.trim().to_ascii_lowercase())
+            }
+            _ => None,
+        };
+
         let mut returned_pin: Option<String> = None;
         let mut need_broadcast = false;
+        let mut audit_cookies_cleared = false;
+        let mut audit_cookies_saved = false;
+        let mut audit_browser_updated = false;
         let updated_cfg: Config;
 
         {
             let mut cfg_w = state.config.write().unwrap();
 
-            for (field, err_label) in [
-                ("libraryFolder", "libraryFolder"),
-                ("downloadFolder", "downloadFolder"),
-                ("musicFolder", "musicFolder"),
-                ("audioDownloadFolder", "audioDownloadFolder"),
-            ] {
-                if let Some(raw) = body.get(field).and_then(|v| v.as_str()) {
-                    let trimmed = raw.trim();
-                    if !is_valid_folder(trimmed) {
+            for (field, val) in validated_folders {
+                match field {
+                    "libraryFolder" => cfg_w.library_folder = val,
+                    "downloadFolder" => cfg_w.download_folder = val,
+                    "musicFolder" => cfg_w.music_folder = val,
+                    "audioDownloadFolder" => cfg_w.audio_download_folder = val,
+                    _ => {}
+                }
+            }
+
+            if clear_youtube_cookies {
+                let cookies_path = state.base_dir.join("cookies.txt");
+                if let Err(e) = fs::remove_file(&cookies_path) {
+                    if e.kind() != std::io::ErrorKind::NotFound {
                         return json_error(
-                            StatusCode::BAD_REQUEST,
-                            format!("{} must be an absolute, readable non-symlink directory.", err_label),
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            format!("Failed to clear cookies.txt: {}", e),
                         );
                     }
-                    match field {
-                        "libraryFolder" => cfg_w.library_folder = trimmed.to_string(),
-                        "downloadFolder" => cfg_w.download_folder = trimmed.to_string(),
-                        "musicFolder" => cfg_w.music_folder = trimmed.to_string(),
-                        "audioDownloadFolder" => cfg_w.audio_download_folder = trimmed.to_string(),
-                        _ => {}
-                    }
                 }
+                cfg_w.ytdlp_cookies_file.clear();
+                cfg_w.ytdlp_cookies_browser.clear();
+                audit_cookies_cleared = true;
+            }
+
+            if let Some(raw) = youtube_cookies_text {
+                let cookies_path = state.base_dir.join("cookies.txt");
+                let now_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                let tmp_path = state
+                    .base_dir
+                    .join(format!("cookies.txt.{}.{}.tmp", std::process::id(), now_ms));
+                if let Err(e) = write_private_file(&tmp_path, raw.as_bytes())
+                    .and_then(|_| atomic_replace(&tmp_path, &cookies_path))
+                {
+                    let _ = fs::remove_file(&tmp_path);
+                    return json_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("Failed to save cookies.txt: {}", e),
+                    );
+                }
+                cfg_w.ytdlp_cookies_file.clear();
+                audit_cookies_saved = true;
+            }
+
+            if let Some(browser) = ytdlp_cookies_browser {
+                cfg_w.ytdlp_cookies_browser = browser;
+                audit_browser_updated = true;
             }
 
             if let Some(v) = body.get("maxConcurrentDownloads") {
@@ -637,6 +783,15 @@ async fn dispatch(
         tokio::spawn(async move {
             mus.scan_all(&cfg_for_scan, true).await;
         });
+        if audit_cookies_cleared {
+            state.audit.log("youtube cookies cleared", "localhost");
+        }
+        if audit_cookies_saved {
+            state.audit.log("youtube cookies saved", "localhost");
+        }
+        if audit_browser_updated {
+            state.audit.log("youtube browser cookies updated", "localhost");
+        }
         state.audit.log("settings saved", "localhost");
 
         let lan_urls: Vec<String> = get_lan_addresses()
@@ -654,6 +809,7 @@ async fn dispatch(
                 "musicFolder": updated_cfg.music_folder,
                 "audioDownloadFolder": updated_cfg.audio_download_folder,
             },
+            "youtubeCookies": youtube_cookies_status(&updated_cfg, &state.base_dir),
         });
         if let Some(pin) = returned_pin {
             resp_json["lanPin"] = Value::String(pin);

@@ -636,3 +636,148 @@ fn ytdlp_cookie_resolution_supports_auto_file_and_allowlisted_browser() {
     assert_eq!(args[0], "--cookies");
     assert!(args[1].ends_with("cookies.txt"));
 }
+
+#[tokio::test]
+async fn settings_get_library_id_validation_and_youtube_cookies_api() {
+    let tmp = TempDir::new().unwrap();
+    let base_dir = tmp.path().join("app");
+    fs::create_dir_all(base_dir.join("public")).unwrap();
+
+    let (addr, state, h) = spawn_test_server(AppOptions {
+        base_dir: base_dir.clone(),
+        config_override: Some(Config::default()),
+        quiet: true,
+        no_save_config: true,
+    })
+    .await;
+    let client = reqwest::Client::new();
+
+    // 1. GET /api/settings: 200 on localhost, 403 on spoofed X-Forwarded-For
+    let settings_ok = client
+        .get(format!("http://{}/api/settings", addr))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(settings_ok.status().as_u16(), 200);
+    let settings_json: Value = settings_ok.json().await.unwrap();
+    assert_eq!(settings_json["mode"], "local");
+    assert!(settings_json["folders"].is_object());
+    assert_eq!(settings_json["youtubeCookies"]["configured"], false);
+    assert_eq!(settings_json["youtubeCookies"]["source"], "none");
+
+    let settings_proxied = client
+        .get(format!("http://{}/api/settings", addr))
+        .header("X-Forwarded-For", "203.0.113.9")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(settings_proxied.status().as_u16(), 403);
+
+    // 2. Library POST /api/lib/history and POST /api/lib/favorites reject invalid IDs with 400
+    for bad_id in ["../../evil", "", "not-hex-id-12345", "ABCDEF0123456789", "0123456789abcde"] {
+        let hist_bad = client
+            .post(format!("http://{}/api/lib/history", addr))
+            .json(&json!({ "id": bad_id, "time": 10.0, "duration": 100.0 }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(hist_bad.status().as_u16(), 400, "history should reject {:?}", bad_id);
+
+        let fav_bad = client
+            .post(format!("http://{}/api/lib/favorites", addr))
+            .json(&json!({ "id": bad_id }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(fav_bad.status().as_u16(), 400, "favorites should reject {:?}", bad_id);
+    }
+
+    // 3. YouTube cookies settings API
+    // Invalid cookies text -> 400
+    let bad_cookies = client
+        .post(format!("http://{}/api/settings", addr))
+        .json(&json!({ "youtubeCookiesText": "not a valid netscape file\nstill invalid" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_cookies.status().as_u16(), 400);
+
+    // Valid #HttpOnly_ Netscape cookies -> 200, stored privately, zero secret leak in audit.log
+    let secret_token = "SUPER_SECRET_YT_COOKIE_VALUE_987654";
+    let netscape = format!(
+        "# Netscape HTTP Cookie File\n#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1800000000\tSID\t{}\n.youtube.com\tTRUE\t/\tTRUE\t1800000000\tPREF\tf6=400\n",
+        secret_token
+    );
+    let save_cookies = client
+        .post(format!("http://{}/api/settings", addr))
+        .json(&json!({ "youtubeCookiesText": netscape }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(save_cookies.status().as_u16(), 200);
+    let save_json: Value = save_cookies.json().await.unwrap();
+    assert_eq!(save_json["youtubeCookies"]["configured"], true);
+    assert_eq!(save_json["youtubeCookies"]["source"], "file");
+    assert_eq!(save_json["youtubeCookies"]["fileExists"], true);
+    assert_eq!(save_json["youtubeCookies"]["cookieLines"], 2);
+    assert!(base_dir.join("cookies.txt").exists());
+    assert!(!save_json.to_string().contains(secret_token));
+
+    // Verify audit.log never contains the secret cookie value
+    let audit_raw = fs::read_to_string(base_dir.join("audit.log")).unwrap_or_default();
+    assert!(audit_raw.contains("youtube cookies saved"));
+    assert!(!audit_raw.contains(secret_token));
+
+    // Invalid browser -> 400
+    let bad_browser = client
+        .post(format!("http://{}/api/settings", addr))
+        .json(&json!({ "ytdlpCookiesBrowser": "firefox; whoami" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_browser.status().as_u16(), 400);
+
+    // Valid browser "firefox" -> 200
+    let ok_browser = client
+        .post(format!("http://{}/api/settings", addr))
+        .json(&json!({ "ytdlpCookiesBrowser": "firefox" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok_browser.status().as_u16(), 200);
+    let ok_browser_json: Value = ok_browser.json().await.unwrap();
+    assert_eq!(ok_browser_json["youtubeCookies"]["browser"], "firefox");
+    // cookies.txt still takes priority while file exists
+    assert_eq!(ok_browser_json["youtubeCookies"]["source"], "file");
+
+    // clearYoutubeCookies -> 200, removes cookies.txt and clears browser
+    let cleared = client
+        .post(format!("http://{}/api/settings", addr))
+        .json(&json!({ "clearYoutubeCookies": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cleared.status().as_u16(), 200);
+    let cleared_json: Value = cleared.json().await.unwrap();
+    assert_eq!(cleared_json["youtubeCookies"]["configured"], false);
+    assert_eq!(cleared_json["youtubeCookies"]["source"], "none");
+    assert_eq!(cleared_json["youtubeCookies"]["fileExists"], false);
+    assert_eq!(cleared_json["youtubeCookies"]["browser"], "");
+    assert!(!base_dir.join("cookies.txt").exists());
+
+    // Setting browser alone activates source="browser"
+    let browser_only = client
+        .post(format!("http://{}/api/settings", addr))
+        .json(&json!({ "ytdlpCookiesBrowser": "firefox" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(browser_only.status().as_u16(), 200);
+    let browser_only_json: Value = browser_only.json().await.unwrap();
+    assert_eq!(browser_only_json["youtubeCookies"]["configured"], true);
+    assert_eq!(browser_only_json["youtubeCookies"]["source"], "browser");
+    assert_eq!(browser_only_json["youtubeCookies"]["browser"], "firefox");
+
+    state.close().await;
+    h.abort();
+}

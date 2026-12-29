@@ -942,6 +942,24 @@ body.ptr-active .ambient-grid,body.ptr-active .cursor-aura{opacity:1}
 .scroll-top-btn{position:fixed;right:20px;bottom:22px;z-index:35;width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--overlay);backdrop-filter:var(--blur);color:var(--gold);font:700 17px/1 var(--sans);box-shadow:var(--shadow2);cursor:pointer;transition:transform 160ms ease,border-color 160ms ease,background 160ms ease}
 .scroll-top-btn:hover{transform:translateY(-2px);border-color:var(--gold);background:var(--panel-raised)}
 
+/* ===== YouTube Cookies Settings Card ===== */
+.yt-sec-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin-bottom:var(--s2)}
+.yt-sec-head h3{margin:0 0 4px}
+.yt-sec-sub{margin:0;max-width:58ch;line-height:1.45}
+.yt-status-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:99px;border:1px solid var(--border);background:var(--panel);font-size:var(--t12);font-weight:600;color:var(--muted);white-space:nowrap;flex:none;transition:var(--ease)}
+.yt-status-pill.is-active{border-color:rgb(74 222 128/.38);background:rgb(74 222 128/.10);color:var(--green)}
+:root[data-theme=light] .yt-status-pill.is-active{border-color:rgb(22 163 74/.35);background:rgb(22 163 74/.09);color:var(--green)}
+.setting.yt-cookies-block{flex-direction:column;align-items:stretch;gap:var(--s3)}
+.sec .yt-cookies-textarea{flex:none;width:100%;height:auto;min-height:112px;resize:vertical;padding:10px 12px;font:var(--t12)/1.55 var(--mono);color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:var(--r2)}
+.sec .yt-cookies-textarea:focus{border-color:var(--gold);outline:0}
+.yt-cookies-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.yt-clear-btn:hover:not(:disabled){border-color:var(--red);color:var(--red);background:rgb(248 113 113/.10)}
+.yt-test-status{padding:8px 12px;border-radius:var(--r1);border:1px solid var(--border-soft);background:var(--panel);font:500 var(--t13)/1.45 var(--sans);color:var(--muted);word-break:break-word}
+.yt-test-status.ok{border-color:rgb(74 222 128/.36);background:rgb(74 222 128/.10);color:var(--green)}
+.yt-test-status.err{border-color:rgb(248 113 113/.36);background:rgb(248 113 113/.10);color:var(--red)}
+:root[data-theme=light] .yt-test-status.ok{border-color:rgb(22 163 74/.34);background:rgb(22 163 74/.09)}
+:root[data-theme=light] .yt-test-status.err{border-color:rgb(220 38 38/.34);background:rgb(220 38 38/.08)}
+
 @media(max-width:720px){
   .cmd-trigger-label,.cmd-trigger kbd{display:none}
   .cmd-trigger{width:36px;padding:0;justify-content:center}

@@ -350,7 +350,6 @@ impl AbrManager {
                 let add_input = |url: &str| -> Vec<String> {
                     let mut part = vec![
                         "-protocol_whitelist".into(), "http,https,tcp,tls,crypto".into(),
-                        "-thread_queue_size".into(), "1024".into(),
                         "-probesize".into(), "1000000".into(),
                         "-analyzeduration".into(), "1500000".into(),
                     ];
